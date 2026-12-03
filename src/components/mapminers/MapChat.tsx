@@ -79,7 +79,7 @@ export default function MapChat({ currentUserEmail }: MapChatProps) {
     return id;
   });
 
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
 
   const fetchGlobalChat = useCallback(async (silent = false) => {
     if (!silent) setRefreshing(true);
@@ -132,9 +132,12 @@ export default function MapChat({ currentUserEmail }: MapChatProps) {
     return () => clearInterval(interval);
   }, [fetchGlobalChat]);
 
-  // Auto scroll to bottom when message count changes
+  // Auto scroll to bottom when message count changes (scroll only the chat viewport, never the page)
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const container = messagesContainerRef.current;
+    if (container) {
+      container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+    }
   }, [visibleMessages.length]);
 
   const handleSendMessage = async (e?: React.FormEvent) => {
@@ -245,7 +248,7 @@ export default function MapChat({ currentUserEmail }: MapChatProps) {
   };
 
   return (
-    <div className="flex flex-col h-full bg-neutral-50/50">
+    <div className="flex flex-col flex-1 min-h-0 h-full bg-neutral-50/50">
       {/* Active Header */}
       <div className="p-3 bg-white border-b border-neutral-100 shrink-0 flex items-center justify-between">
         <div className="flex items-center gap-1.5">
@@ -279,7 +282,7 @@ export default function MapChat({ currentUserEmail }: MapChatProps) {
       )}
 
       {/* Messages viewport */}
-      <div className="flex-1 overflow-y-auto p-3.5 space-y-3 scrollbar-thin">
+      <div ref={messagesContainerRef} className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3 scrollbar-thin">
         {loading ? (
           <div className="flex flex-col items-center justify-center py-12 gap-2 text-center h-full">
             <div className="w-5 h-5 border-2 border-[#7ABA42] border-t-transparent rounded-full animate-spin" />
@@ -333,7 +336,6 @@ export default function MapChat({ currentUserEmail }: MapChatProps) {
             );
           })
         )}
-        <div ref={messagesEndRef} />
       </div>
 
       {/* Inputs panel */}

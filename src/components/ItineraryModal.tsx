@@ -342,6 +342,66 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
   const isFull = Boolean(trek.capacity && currentParticipants >= trek.capacity);
   const isClosed = Boolean(isClosedByAdmin || isCompleted);
 
+  const isSaturdayHike = (() => {
+    const catStr = String(dbData?.category || trek.category || trek.type_of_trail || '').toLowerCase();
+    const daysStr = String(
+      trek.days ||
+      trek.days_label ||
+      dbData?.overview?.days ||
+      dbData?.overview?.expectedDuration ||
+      ''
+    ).toLowerCase();
+    const isOvernight =
+      catStr.includes('overnight') ||
+      catStr.includes('bus') ||
+      daysStr.includes('overnight') ||
+      daysStr.includes('1n') ||
+      daysStr.includes('2d') ||
+      daysStr === '2';
+    const isMultiDay =
+      catStr.includes('multi') ||
+      (!isOvernight && catStr.includes('trek') && !catStr.includes('day')) ||
+      (!isOvernight && daysStr.includes('trek'));
+    if (isOvernight || isMultiDay) return false;
+
+    const rawDateStr = String(dbData?.hikeDate || trek.date || trek.hike_date || '').trim();
+    if (
+      catStr.includes('subs') ||
+      daysStr.includes('subs') ||
+      /\b(sat|saturday)\b/i.test(`${rawDateStr} ${daysStr} ${catStr}`)
+    ) {
+      return true;
+    }
+
+    if (rawDateStr) {
+      let parsed: Date | null = null;
+      if (rawDateStr.includes('-')) {
+        const parts = rawDateStr.split('-');
+        if (parts.length === 3) {
+          parsed =
+            parts[0].length === 4
+              ? new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10))
+              : new Date(parseInt(parts[2], 10), parseInt(parts[1], 10) - 1, parseInt(parts[0], 10));
+        }
+      } else if (rawDateStr.includes('/')) {
+        const parts = rawDateStr.split('/');
+        if (parts.length === 3) {
+          parsed =
+            parts[0].length === 4
+              ? new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10))
+              : new Date(parseInt(parts[2], 10), parseInt(parts[1], 10) - 1, parseInt(parts[0], 10));
+        }
+      } else {
+        const ts = Date.parse(rawDateStr);
+        if (!isNaN(ts)) parsed = new Date(ts);
+      }
+      if (parsed && !isNaN(parsed.getTime()) && parsed.getDay() === 6) {
+        return true;
+      }
+    }
+    return false;
+  })();
+
   return (
     <div
       onClick={onClose}
@@ -930,10 +990,12 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
                 <Award className="w-5 h-5 text-[#E08828]" />
                 <div>
                   <h3 className="text-sm sm:text-base font-black text-[#1F1F1F]">
-                    Package Pricing & Logistics
+                    {isSaturdayHike ? 'Package Pricing' : 'Package Pricing & Logistics'}
                   </h3>
                   <p className="text-[11px] text-[#6A645D] font-medium">
-                    All-inclusive guided package with certified leaders & transport
+                    {isSaturdayHike
+                      ? 'Guided hike with certified trail leaders (see inclusions & exclusions below)'
+                      : 'All-inclusive guided package with certified leaders & transport'}
                   </p>
                 </div>
               </div>
@@ -963,7 +1025,8 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
                       </div>
                     </div>
                     <span className="mt-3 text-[10px] text-[#7ABA42] font-bold flex items-center gap-1">
-                      <Check className="w-3 h-3 text-[#7ABA42]" /> Includes all guided logistics
+                      <Check className="w-3 h-3 text-[#7ABA42]" />{' '}
+                      {isSaturdayHike ? 'See inclusions & exclusions below' : 'Includes all guided logistics'}
                     </span>
                   </div>
                 ))
@@ -980,7 +1043,8 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
                     </div>
                   </div>
                   <span className="mt-3 text-[10px] text-[#7ABA42] font-bold flex items-center gap-1">
-                    <Check className="w-3 h-3 text-[#7ABA42]" /> Includes transport & guide
+                    <Check className="w-3 h-3 text-[#7ABA42]" />{' '}
+                    {isSaturdayHike ? 'See inclusions & exclusions below' : 'Includes transport & guide'}
                   </span>
                 </div>
               )}
@@ -997,7 +1061,9 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
                 <p className="flex items-start gap-2">
                   <Info className="w-4 h-4 text-[#E08828] shrink-0 mt-0.5" />
                   <span>
-                    Prices cover chartered transport, lead guide fees, first-aid support, and community logistics.
+                    {isSaturdayHike
+                      ? 'Refer to the inclusions and exclusions list below for what is covered in this hike.'
+                      : 'Prices cover chartered transport, lead guide fees, first-aid support, and community logistics.'}
                   </span>
                 </p>
               )}
