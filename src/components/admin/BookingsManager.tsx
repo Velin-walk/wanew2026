@@ -49,6 +49,7 @@ import {
   cleanPhoneDigits,
   doesRegistrationMatchTrek,
   extractHikeNumber,
+  findLeaderboardHikerByName,
   getRegistrationEventKey,
   guideNamesMatch,
   matchesPhone,
@@ -209,7 +210,7 @@ export const useResolvedGuideProfiles = (
   });
   const [internalLeaderboard, setInternalLeaderboard] = useState<HikerStats[]>([]);
   const [identityMap, setIdentityMap] = useState<
-    Record<string, { phone?: string; gender?: string; age_group?: string }>
+    Record<string, { phone?: string; email?: string; gender?: string; age_group?: string }>
   >({});
   const queriedKeysRef = useRef<Set<string>>(new Set());
 
@@ -261,9 +262,23 @@ export const useResolvedGuideProfiles = (
       const key = normalizeGuideCompare(name);
       if (!key || map.has(key)) continue;
 
-      const guideSetting = customGuides.find((g) => guideNamesMatch(g.name, name));
+      const guideSetting =
+        customGuides.find((g) => guideNamesMatch(g.name, name)) ||
+        (() => {
+          const singleMatches = customGuides.filter((g) =>
+            guideNamesMatch(g.name, name, { allowSingleWordFirstName: true })
+          );
+          return singleMatches.length === 1 ? singleMatches[0] : undefined;
+        })();
       const guidePhone = String(guideSetting?.phone || '').trim();
       const guideGender = guideSetting?.gender || '';
+
+      const lbMatch =
+        (guidePhone
+          ? effectiveLeaderboard.find((h) => matchesPhone(h.phone || h.p, guidePhone))
+          : undefined) || findLeaderboardHikerByName(name, effectiveLeaderboard);
+      const lbPhone = String(lbMatch?.phone || lbMatch?.p || '').trim();
+      const lbEmail = String(lbMatch?.e || '').trim().toLowerCase();
 
       let regPhone = '';
       let regWhatsapp = '';
@@ -274,8 +289,11 @@ export const useResolvedGuideProfiles = (
 
       for (const r of sortedRegistrationsNewestFirst) {
         const candidatePhone = String(r.phone || r.whatsapp || r.whatsapp_number || '').trim();
+        const candidateEmail = String(r.email || r.email_address || r.user_email || '').trim().toLowerCase();
         const isMatch =
           (guidePhone && matchesPhone(candidatePhone, guidePhone)) ||
+          (lbPhone && matchesPhone(candidatePhone, lbPhone)) ||
+          (lbEmail && candidateEmail && candidateEmail === lbEmail) ||
           guideNamesMatch(r.full_name, name);
 
         if (isMatch) {
@@ -283,7 +301,7 @@ export const useResolvedGuideProfiles = (
           if (!regWhatsapp && (r.whatsapp || r.whatsapp_number)) {
             regWhatsapp = String(r.whatsapp || r.whatsapp_number).trim();
           }
-          if (!regEmail && (r.email || r.email_address || r.user_email)) {
+          if (!regEmail && candidateEmail) {
             regEmail = String(r.email || r.email_address || r.user_email).trim();
           }
           if (!regGender && r.gender) regGender = String(r.gender).trim();
@@ -294,6 +312,7 @@ export const useResolvedGuideProfiles = (
             const tmPhone = String((tm as any).phone || '').trim();
             const tmMatch =
               (guidePhone && matchesPhone(tmPhone, guidePhone)) ||
+              (lbPhone && matchesPhone(tmPhone, lbPhone)) ||
               guideNamesMatch(tm.full_name, name);
             if (tmMatch) {
               if (!regPhone && tmPhone) regPhone = tmPhone;
@@ -308,18 +327,9 @@ export const useResolvedGuideProfiles = (
         if (regPhone && regGender && regAgeGroup && regEmail && regUserId) break;
       }
 
-      const knownPhoneForLb = guidePhone || regPhone || regWhatsapp;
-      const lbMatch = effectiveLeaderboard.find((h) => {
-        const hp = h.phone || h.p;
-        if (knownPhoneForLb && hp && matchesPhone(hp, knownPhoneForLb)) return true;
-        return guideNamesMatch(h.n, name);
-      });
-      const lbPhone = String(lbMatch?.phone || lbMatch?.p || '').trim();
-      const lbEmail = String(lbMatch?.e || '').trim();
-
       const resolvedPhone = guidePhone || regPhone || regWhatsapp || lbPhone || '';
       const resolvedWhatsapp = regWhatsapp || resolvedPhone || '';
-      const resolvedEmail = regEmail || lbEmail || '';
+      const resolvedEmail = regEmail || String(lbMatch?.e || '').trim() || '';
 
       map.set(key, {
         phone: resolvedPhone,
@@ -342,7 +352,7 @@ export const useResolvedGuideProfiles = (
 
     baseProfiles.forEach((base, key) => {
       if (!base.phone && !base.email && !base.user_id) return;
-      if (base.phone && base.regGender && base.age_group) return;
+      if (base.phone && base.regGender && base.age_group && base.email) return;
 
       const queryKey = `${key}|${base.user_id}|${base.email.toLowerCase()}|${cleanPhoneDigits(base.phone)}`;
       if (queriedKeysRef.current.has(queryKey)) return;
@@ -373,9 +383,13 @@ export const useResolvedGuideProfiles = (
             profile.whatsapp_number ||
             contacts.find((c) => c.type === 'phone' && c.value)?.value ||
             '';
+          const contactEmail =
+            contacts.find((c) => c.type === 'email' && c.value)?.value ||
+            '';
           return {
             key,
             phone: String(contactPhone || '').trim(),
+            email: String(contactEmail || '').trim(),
             gender: String(profile.gender || '').trim(),
             age_group: String(profile.age_group || '').trim(),
           };
@@ -385,11 +399,12 @@ export const useResolvedGuideProfiles = (
       })
     ).then((results) => {
       if (cancelled) return;
-      const updates: Record<string, { phone?: string; gender?: string; age_group?: string }> = {};
+      const updates: Record<string, { phone?: string; email?: string; gender?: string; age_group?: string }> = {};
       for (const item of results) {
-        if (item && (item.phone || item.gender || item.age_group)) {
+        if (item && (item.phone || item.email || item.gender || item.age_group)) {
           updates[item.key] = {
             phone: item.phone || undefined,
+            email: item.email || undefined,
             gender: item.gender || undefined,
             age_group: item.age_group || undefined,
           };
@@ -413,7 +428,7 @@ export const useResolvedGuideProfiles = (
       finalMap.set(key, {
         phone,
         whatsapp: base.whatsapp || phone || '',
-        email: base.email,
+        email: base.email || idData?.email || '',
         gender: base.regGender || idData?.gender || base.guideGender || '',
         age_group: base.age_group || idData?.age_group || '',
         user_id: base.user_id,
@@ -1045,6 +1060,12 @@ export const BookingsManager: React.FC<BookingsManagerProps> = ({
       return leaderboardPhoneMap.nameMap.get(cleanName)!;
     }
 
+    const fuzzyLb = findLeaderboardHikerByName(name, leaderboardHikers);
+    if (fuzzyLb) {
+      const fuzzyCount = Number(fuzzyLb.c || (Array.isArray(fuzzyLb.hikes) ? fuzzyLb.hikes.length : 0)) || 0;
+      if (fuzzyCount > 0) return fuzzyCount;
+    }
+
     const nameKey = `name:${cleanName}`;
     if (last10.length >= 7 && hikerPastHikesMap.has(last10)) {
       return hikerPastHikesMap.get(last10)?.size || 1;
@@ -1053,7 +1074,7 @@ export const BookingsManager: React.FC<BookingsManagerProps> = ({
       return hikerPastHikesMap.get(nameKey)?.size || 1;
     }
     return 1;
-  }, [leaderboardPhoneMap, hikerPastHikesMap]);
+  }, [leaderboardPhoneMap, leaderboardHikers, hikerPastHikesMap]);
 
   // Sort registrations according to active column sort
   const sortedRegistrations = useMemo(() => {
@@ -2776,7 +2797,7 @@ export const BookingsManager: React.FC<BookingsManagerProps> = ({
 
                             {/* Total Hikes */}
                             <td className="py-1.5 px-2 align-middle text-center font-bold text-stone-700 text-[11px]">
-                              {isSyntheticGuide ? '—' : getHikerPastCount(reg.phone || reg.whatsapp || (reg as any).whatsapp_number || '', reg.full_name)}
+                              {getHikerPastCount(reg.phone || reg.whatsapp || (reg as any).whatsapp_number || '', reg.full_name)}
                             </td>
                           </>
                         )}

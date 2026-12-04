@@ -50,6 +50,7 @@ import {
 import {
   cleanPhoneDigits,
   extractHikeNumber,
+  findLeaderboardHikerByName,
   getRegistrationEventKey,
   guideNamesMatch,
   matchesPhone,
@@ -751,6 +752,13 @@ export const CoordinatorHub: React.FC<CoordinatorHubProps> = ({
       return leaderboardPhoneMap.nameMap.get(cleanName)!;
     }
 
+    // 2b. Fuzzy/guide-name match in Leaderboard (handles phonetic variants & single-word guide names)
+    const fuzzyLb = findLeaderboardHikerByName(name, leaderboardHikers);
+    if (fuzzyLb) {
+      const fuzzyCount = Number(fuzzyLb.c || (Array.isArray(fuzzyLb.hikes) ? fuzzyLb.hikes.length : 0)) || 0;
+      if (fuzzyCount > 0) return fuzzyCount;
+    }
+
     // 3. Fallback: Local registrations unique event count (normalized phone key)
     const nameKey = `name:${cleanName}`;
     if (last10.length >= 7 && hikerPastHikesMap.has(last10)) {
@@ -882,12 +890,8 @@ export const CoordinatorHub: React.FC<CoordinatorHubProps> = ({
           valB = (b.admin_notes || '').toLowerCase();
           break;
         case 'totalHikes':
-          valA = a._isSyntheticGuide
-            ? -1
-            : getHikerPastCount(a.phone || a.whatsapp || (a as any).whatsapp_number || '', a.full_name);
-          valB = b._isSyntheticGuide
-            ? -1
-            : getHikerPastCount(b.phone || b.whatsapp || (b as any).whatsapp_number || '', b.full_name);
+          valA = getHikerPastCount(a.phone || a.whatsapp || (a as any).whatsapp_number || '', a.full_name);
+          valB = getHikerPastCount(b.phone || b.whatsapp || (b as any).whatsapp_number || '', b.full_name);
           break;
         default:
           valA = a.full_name.toLowerCase();
@@ -950,7 +954,7 @@ export const CoordinatorHub: React.FC<CoordinatorHubProps> = ({
       `"${(r.suggestions || '').replace(/"/g, '""')}"`,
       `"${(r.admin_notes || '').replace(/"/g, '""')}"`,
       `"${(r.has_medical || '').replace(/"/g, '""')}"`,
-      r._isSyntheticGuide ? '—' : getHikerPastCount(r.phone || '', r.full_name)
+      getHikerPastCount(r.phone || r.whatsapp || (r as any).whatsapp_number || '', r.full_name)
     ]);
 
     const csvContent =
@@ -1144,9 +1148,9 @@ export const CoordinatorHub: React.FC<CoordinatorHubProps> = ({
         });
       } else {
         rows.forEach((r, idx) => {
-          const pastHikes = r._isSyntheticGuide
-            ? '—'
-            : String(getHikerPastCount(r.phone || r.whatsapp || (r as any).whatsapp_number || '', r.full_name));
+          const pastHikes = String(
+            getHikerPastCount(r.phone || r.whatsapp || (r as any).whatsapp_number || '', r.full_name)
+          );
 
           const roleLabel =
             r._guideRole === 'leader'
@@ -1532,9 +1536,9 @@ export const CoordinatorHub: React.FC<CoordinatorHubProps> = ({
         ctx.fillText(String(getRegPaxDisplay(r)), colPaxX, midY);
 
         // TOTAL HIKES
-        const hikesVal = r._isSyntheticGuide
-          ? '—'
-          : String(getHikerPastCount(r.phone || r.whatsapp || (r as any).whatsapp_number || '', r.full_name));
+        const hikesVal = String(
+          getHikerPastCount(r.phone || r.whatsapp || (r as any).whatsapp_number || '', r.full_name)
+        );
         ctx.fillStyle = '#374151';
         ctx.fillText(hikesVal, colHikesX, midY);
         ctx.textAlign = 'left';
@@ -2036,9 +2040,10 @@ export const CoordinatorHub: React.FC<CoordinatorHubProps> = ({
                 </tr>
               ) : (
                 paginatedRegistrations.map((r, index) => {
-                  const pastHikes = r._isSyntheticGuide
-                    ? null
-                    : getHikerPastCount(r.phone || r.whatsapp || (r as any).whatsapp_number || '', r.full_name);
+                  const pastHikes = getHikerPastCount(
+                    r.phone || r.whatsapp || (r as any).whatsapp_number || '',
+                    r.full_name
+                  );
 
                   const sn = (currentPage - 1) * pageSize + index + 1;
 

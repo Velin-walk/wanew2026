@@ -305,3 +305,31 @@ export const guideNamesMatch = (
 
   return false;
 };
+
+export const findLeaderboardHikerByName = <T extends { n?: string; d?: number }>(
+  targetName?: string | null,
+  hikers?: T[]
+): T | null => {
+  if (!targetName || !hikers || hikers.length === 0) return null;
+  const clean = normalizeGuideCompare(targetName);
+  if (!clean) return null;
+
+  const exact = hikers.find((h) => normalizeGuideCompare(h.n) === clean);
+  if (exact) return exact;
+
+  const fullMatch = hikers.find((h) => guideNamesMatch(h.n, targetName));
+  if (fullMatch) return fullMatch;
+
+  const parts = clean.split(' ').filter(Boolean);
+  if (parts.length === 1 && parts[0].length >= 3) {
+    const candidates = hikers.filter((h) =>
+      guideNamesMatch(h.n, targetName, { allowSingleWordFirstName: true })
+    );
+    if (candidates.length === 1) return candidates[0];
+    if (candidates.length > 1) {
+      return [...candidates].sort((a, b) => (b.d || 0) - (a.d || 0))[0];
+    }
+  }
+
+  return null;
+};
