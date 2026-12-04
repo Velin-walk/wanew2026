@@ -833,16 +833,13 @@ export const CoordinatorHub: React.FC<CoordinatorHubProps> = ({
       result = result.filter((r) => !r._isSyntheticGuide && r.due_amount > 0);
     }
 
-    // Apply Sorting
+    // Apply Sorting (always keep leader and assistant leaders at the top)
+    const roleRank = (r: CoordinatorRow) =>
+      r._guideRole === 'leader' ? 0 : r._guideRole === 'assistant' ? 1 : 2;
+
     result.sort((a, b) => {
-      if (sortCol === 'name' && sortAsc) {
-        if (a._isSyntheticGuide && !b._isSyntheticGuide) return -1;
-        if (!a._isSyntheticGuide && b._isSyntheticGuide) return 1;
-        if (a._isSyntheticGuide && b._isSyntheticGuide) {
-          if (a._guideRole === 'leader' && b._guideRole !== 'leader') return -1;
-          if (a._guideRole !== 'leader' && b._guideRole === 'leader') return 1;
-        }
-      }
+      const rankDiff = roleRank(a) - roleRank(b);
+      if (rankDiff !== 0) return rankDiff;
 
       let valA: any = '';
       let valB: any = '';

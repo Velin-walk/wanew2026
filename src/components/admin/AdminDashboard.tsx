@@ -79,7 +79,8 @@ import {
 import {
   SavedHikeRecord,
   DEFAULT_SAVED_HIKES,
-  normalizeItineraryData
+  normalizeItineraryData,
+  normalizeBookingProcessSteps
 } from '../../data/defaultItineraryTemplate';
 import { Trek } from '../../types';
 import { collection, query, orderBy, limit, onSnapshot } from 'firebase/firestore';
@@ -1265,6 +1266,9 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
         participants: recParticipants,
         participants_by_gender: recGender,
         recent_participants: recRecent,
+        ...(Array.isArray(d.bookingProcessSteps)
+          ? { bookingProcessSteps: normalizeBookingProcessSteps(d.bookingProcessSteps) }
+          : {}),
       }
     };
   };
@@ -1460,7 +1464,7 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
       addOns: h.addOns || [],
       addOnsNotice: h.addOnsNotice || '',
       itineraryDays: h.itineraryDays || [],
-      bookingProcessSteps: h.bookingProcessSteps || [],
+      bookingProcessSteps: Array.isArray(h.bookingProcessSteps) ? normalizeBookingProcessSteps(h.bookingProcessSteps) : [],
       bookingNotes: h.bookingNotes || [],
       participationGuidelines: h.participationGuidelines || '',
       safetyRules: h.safetyRules || [],

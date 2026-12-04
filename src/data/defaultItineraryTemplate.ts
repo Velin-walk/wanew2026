@@ -182,7 +182,7 @@ export const INITIAL_ITINERARY_TEMPLATE: TrekItineraryData = {
     'Review the itinerary, dates, route elevation, and what is included before you commit.',
     'Fill the signup registration form with your accurate information.',
     'Make advance payment / deposit to secure your booking and confirm your place.',
-    'Forward payment voucher screenshot via Website for instant verification.',
+    'Forward payment voucher screenshot via Website/WhatsApp for instant verification.',
     'Get added to the hike-specific WhatsApp group for live coordination, packing tips, and weather updates.',
   ],
   bookingNotes: [
@@ -242,6 +242,14 @@ export const INITIAL_ITINERARY_TEMPLATE: TrekItineraryData = {
     }
   ],
 };
+
+export const normalizeBookingProcessSteps = (steps: string[]): string[] =>
+  steps.map((step: string) =>
+    typeof step === 'string' &&
+    /^Forward payment voucher screenshot via (?:WhatsApp|Website) for instant verification\.?$/i.test(step.trim())
+      ? 'Forward payment voucher screenshot via Website/WhatsApp for instant verification.'
+      : step
+  );
 
 export const normalizeItineraryData = (raw?: Partial<TrekItineraryData> | null): TrekItineraryData => {
   const d: any = raw || {};
@@ -324,7 +332,9 @@ export const normalizeItineraryData = (raw?: Partial<TrekItineraryData> | null):
     addOns: Array.isArray(d.addOns) ? d.addOns : [],
     addOnsNotice: d.addOnsNotice ?? '',
     itineraryDays: resolvedDays,
-    bookingProcessSteps: Array.isArray(d.bookingProcessSteps) ? d.bookingProcessSteps : [...INITIAL_ITINERARY_TEMPLATE.bookingProcessSteps],
+    bookingProcessSteps: Array.isArray(d.bookingProcessSteps)
+      ? normalizeBookingProcessSteps(d.bookingProcessSteps)
+      : [...INITIAL_ITINERARY_TEMPLATE.bookingProcessSteps],
     bookingNotes: Array.isArray(d.bookingNotes)
       ? d.bookingNotes.map((note: string) =>
           note.includes('WhatsApp (+977-9803568612)') || (note.includes('Payment screenshot must be forwarded') && note.includes('WhatsApp'))

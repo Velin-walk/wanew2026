@@ -4,6 +4,7 @@ import { doc, setDoc } from "firebase/firestore";
 import { isAdminEmail, isFullAdminEmail, getAdminDeviceMetadata } from "../adminUtils";
 import { isRestrictedAdminEmail, isCurrentDeviceAuthorizedForRestrictedAdmin } from "./deviceLockService";
 import { doesRegistrationMatchTrek } from "../utils/matchingUtils";
+import { normalizeBookingProcessSteps } from "../data/defaultItineraryTemplate";
 
 export const CLOUDFLARE_WORKER_URL =
   ((typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL) ||
@@ -479,6 +480,12 @@ export function normalizeTrek(row: any): Trek {
     ? rawJsonData.costExcludes
     : (Array.isArray(cleanD.costExcludes) ? cleanD.costExcludes : (Array.isArray(d.costExcludes) ? d.costExcludes : []));
 
+  const rawBookingProcessSteps = Array.isArray(rawJsonData.bookingProcessSteps)
+    ? rawJsonData.bookingProcessSteps
+    : (Array.isArray(cleanD.bookingProcessSteps)
+        ? cleanD.bookingProcessSteps
+        : (Array.isArray(d.bookingProcessSteps) ? d.bookingProcessSteps : undefined));
+
   const mergedData = {
     ...cleanD,
     ...rawJsonData,
@@ -498,6 +505,9 @@ export function normalizeTrek(row: any): Trek {
     execution_status: resolvedExecStatus,
     is_cancelled: resolvedIsCancelled,
     cancellation_reason: resolvedCancelReason,
+    ...(rawBookingProcessSteps
+      ? { bookingProcessSteps: normalizeBookingProcessSteps(rawBookingProcessSteps) }
+      : {}),
   };
 
   const resolvedItineraryText = (() => {

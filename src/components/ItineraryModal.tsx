@@ -35,7 +35,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { Trek } from '../types';
-import { TrekItineraryData, TrekFaqItem, getEventPhotos } from '../data/defaultItineraryTemplate';
+import { TrekItineraryData, TrekFaqItem, getEventPhotos, normalizeBookingProcessSteps } from '../data/defaultItineraryTemplate';
 import { MiniPrayerFlags } from './NepaliPrayerFlags';
 import { useCitizenPricing } from '../hooks/useCitizenPricing';
 import { useAuth } from '../context/AuthContext';
@@ -1202,12 +1202,15 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              {(dbData?.bookingProcessSteps || [
-                'Review route elevation, distance, and gear requirements.',
-                'Click "Register / Book Now" and submit your hiker details.',
-                'Complete booking advance deposit using eSewa, Khalti, or Bank QR.',
-                'Forward payment voucher screenshot via Website for instant verification.',
-              ]).map((step, idx) => (
+              {(dbData?.bookingProcessSteps
+                ? normalizeBookingProcessSteps(dbData.bookingProcessSteps)
+                : [
+                  'Review route elevation, distance, and gear requirements.',
+                  'Click "Register / Book Now" and submit your hiker details.',
+                  'Complete booking advance deposit using eSewa, Khalti, or Bank QR.',
+                  'Forward payment voucher screenshot via Website/WhatsApp for instant verification.',
+                ]
+              ).map((step, idx) => (
                 <div key={idx} className="p-3.5 bg-[#FAF8F5] rounded-xl border border-[#E5E1DB] flex items-start gap-3">
                   <span className="w-6 h-6 rounded-lg bg-[#E08828]/15 text-[#E08828] flex items-center justify-center text-xs font-black shrink-0 font-mono">
                     0{idx + 1}
