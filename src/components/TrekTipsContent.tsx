@@ -229,19 +229,15 @@ const CreatorGuide: React.FC<{ onBack: () => void }> = ({ onBack }) => (
       </div>
 
       <div className="space-y-3 pt-2">
-        <h4 className="font-bold text-sm text-[#1F1F1F] uppercase tracking-wider text-[#7ABA42]">After The Hike: Collaboration Post Criteria</h4>
-        <p>To be featured / collaborated by Walk Nepal Walk:</p>
+        <h4 className="font-bold text-sm text-[#1F1F1F] uppercase tracking-wider text-[#7ABA42]">After The Hike: Collaboration Post Suggestions</h4>
         <ul className="space-y-2">
           <li><strong className="text-[#1F1F1F]">1. Post Within 3 Days:</strong> Fresh memories perform better.</li>
-          <li><strong className="text-[#1F1F1F]">2. Tag Us:</strong> Tag @walknepalwalk</li>
-          <li><strong className="text-[#1F1F1F]">3. Add Collaboration Invite:</strong> Invite Walk Nepal Walk as collaborator.</li>
-          <li><strong className="text-[#1F1F1F]">4. Mention the Trail Name:</strong> Example: Sankhu-Kalamasi with Walk Nepal Walk</li>
-          <li><strong className="text-[#1F1F1F]">5. Use Good Quality Media:</strong> Clear photos/videos only. For photos, limit number under 10. Rather than mixing bad shots and extending photo limits to 20, just select the best 10 photos and post. They perform much better with algorithms.</li>
-          <li><strong className="text-[#1F1F1F]">6. Avoid Excessive Filters:</strong> Natural colors preferred. Slight edits brings out the best in photo videos but Overediting ruins the shots, so if you are not sure about edits keep it simple.</li>
-          <li><strong className="text-[#1F1F1F]">7. Tell Your Experience:</strong> Even one short genuine caption helps. Example: "Unexpectedly beautiful trail and amazing company!"</li>
-          <li><strong className="text-[#1F1F1F]">8. Reel Preferred:</strong> Reels usually get better reach than photo posts.</li>
-          <li><strong className="text-[#1F1F1F]">9. Respectful & Positive Content:</strong> No offensive captions/music.</li>
-          <li><strong className="text-[#1F1F1F]">10. Bonus Visibility for Exceptional Content:</strong> Creative storytelling, beautiful edits, or unique perspectives may be reshared on our main page.</li>
+          <li><strong className="text-[#1F1F1F]">2. Tag Us & Add Collaboration Invite:</strong> Invite @walknepalwalk as collaborator.</li>
+          <li><strong className="text-[#1F1F1F]">3. Use Good Quality Media:</strong> Clear photos/videos only. For photos, limit number under 10. Rather than mixing bad shots and extending photo limits to 20, just select the best 10 photos and post. They perform much better with algorithms.</li>
+          <li><strong className="text-[#1F1F1F]">4. Avoid Excessive Filters:</strong> Natural colors preferred. Slight edits brings out the best in photo videos but Overediting ruins the shots, so if you are not sure about edits keep it simple.</li>
+          <li><strong className="text-[#1F1F1F]">5. Tell Your Experience:</strong> Even one short genuine caption helps. Example: "Unexpectedly beautiful trail and amazing company!"</li>
+          <li><strong className="text-[#1F1F1F]">6. Reel Preferred:</strong> Reels usually get better reach than photo posts.</li>
+          <li><strong className="text-[#1F1F1F]">7. Respectful & Positive Content:</strong> No offensive captions/music.</li>
         </ul>
       </div>
     </div>
