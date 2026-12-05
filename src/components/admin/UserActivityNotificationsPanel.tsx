@@ -30,6 +30,7 @@ interface UserActivityNotificationsPanelProps {
     tab: 'bookings' | 'execution' | 'coordinator' | 'library' | 'editor' | 'maps' | 'system'
   ) => void;
   onUnreadCountChange?: (count: number) => void;
+  scope?: 'all' | 'mapminers';
 }
 
 type CategoryFilter =
@@ -45,10 +46,56 @@ type CategoryFilter =
 
 type TimeFilter = 'all' | 'today' | 'week' | 'month';
 
+const NPT_OFFSET_MS = 345 * 60 * 1000; // Asia/Kathmandu UTC+05:45 (no DST)
+
+const parseItemTimestamp = (val: unknown): number => {
+  if (val === null || val === undefined || val === '') return 0;
+  if (typeof val === 'number') {
+    if (!Number.isFinite(val) || val <= 0) return 0;
+    return val > 1e11 ? val : val * 1000;
+  }
+  if (typeof val === 'object' && val !== null && 'seconds' in val) {
+    const sec = Number((val as { seconds?: unknown }).seconds);
+    return Number.isFinite(sec) ? sec * 1000 : 0;
+  }
+  const trimmed = String(val).trim();
+  if (!trimmed) return 0;
+  if (/^\d+(\.\d+)?$/.test(trimmed)) {
+    const num = Number(trimmed);
+    if (!Number.isFinite(num) || num <= 0) return 0;
+    return num > 1e11 ? num : num * 1000;
+  }
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d+)?$/.test(trimmed)) {
+    const t = Date.parse(`${trimmed.replace(' ', 'T')}Z`);
+    return Number.isNaN(t) ? 0 : t;
+  }
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?$/.test(trimmed)) {
+    const t = Date.parse(`${trimmed}Z`);
+    return Number.isNaN(t) ? 0 : t;
+  }
+  const parsed = Date.parse(trimmed);
+  return Number.isNaN(parsed) ? 0 : parsed;
+};
+
+const getNptStartBoundaries = () => {
+  const nowNpt = new Date(Date.now() + NPT_OFFSET_MS);
+  const year = nowNpt.getUTCFullYear();
+  const month = nowNpt.getUTCMonth();
+  const date = nowNpt.getUTCDate();
+
+  const startOfTodayNpt = Date.UTC(year, month, date) - NPT_OFFSET_MS;
+  const startOfWeekNpt = startOfTodayNpt - 6 * 24 * 60 * 60 * 1000;
+  const startOfMonthNpt = Date.UTC(year, month, 1) - NPT_OFFSET_MS;
+
+  return { startOfTodayNpt, startOfWeekNpt, startOfMonthNpt };
+};
+
 export const UserActivityNotificationsPanel: React.FC<UserActivityNotificationsPanelProps> = ({
   onNavigateTab,
   onUnreadCountChange,
+  scope = 'all',
 }) => {
+  const isMapMinersScope = scope === 'mapminers';
   const [activities, setActivities] = useState<UserActivityItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
@@ -92,13 +139,23 @@ export const UserActivityNotificationsPanel: React.FC<UserActivityNotificationsP
     setVisibleCount(20);
   }, [categoryFilter, searchQuery, timeFilter]);
 
+  const scopedActivities = useMemo(() => {
+    if (!isMapMinersScope) return activities;
+    return activities.filter(
+      (a) =>
+        a.type === 'mapminers_gpx_uploaded' ||
+        a.type === 'mapminers_map_downloaded' ||
+        a.type === 'mapminers_comment_posted'
+    );
+  }, [activities, isMapMinersScope]);
+
   const unreadCount = useMemo(() => {
-    if (!lastSeenAt) return activities.length;
-    return activities.filter((a) => {
-      const t = new Date(a.createdAt || 0).getTime() || 0;
+    if (!lastSeenAt) return scopedActivities.length;
+    return scopedActivities.filter((a) => {
+      const t = parseItemTimestamp(a.createdAt);
       return t > lastSeenAt;
     }).length;
-  }, [activities, lastSeenAt]);
+  }, [scopedActivities, lastSeenAt]);
 
   useEffect(() => {
     onUnreadCountChange?.(unreadCount);
@@ -109,34 +166,35 @@ export const UserActivityNotificationsPanel: React.FC<UserActivityNotificationsP
     setLastSeenAt(Date.now());
   };
 
+  const timeFilteredActivities = useMemo(() => {
+    if (timeFilter === 'all') return scopedActivities;
+    const { startOfTodayNpt, startOfWeekNpt, startOfMonthNpt } = getNptStartBoundaries();
+
+    return scopedActivities.filter((item) => {
+      const itemTime = parseItemTimestamp(item.createdAt);
+      if (!itemTime) return false;
+
+      if (timeFilter === 'today') {
+        return itemTime >= startOfTodayNpt;
+      }
+      if (timeFilter === 'week') {
+        return itemTime >= startOfWeekNpt;
+      }
+      if (timeFilter === 'month') {
+        return itemTime >= startOfMonthNpt;
+      }
+      return true;
+    });
+  }, [scopedActivities, timeFilter]);
+
   const filteredActivities = useMemo(() => {
-    return activities.filter((item) => {
+    return timeFilteredActivities.filter((item) => {
       if (categoryFilter === 'gallery') {
         if (item.type !== 'gallery_photo_uploaded' && item.type !== 'gallery_comment_posted') {
           return false;
         }
       } else if (categoryFilter !== 'all' && item.type !== categoryFilter) {
         return false;
-      }
-
-      if (timeFilter !== 'all') {
-        const trimmed = String(item.createdAt || '').trim();
-        const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d+)?$/.test(trimmed)
-          ? `${trimmed.replace(' ', 'T')}Z`
-          : trimmed;
-        const itemTime = new Date(normalized).getTime() || 0;
-        const now = new Date();
-
-        if (timeFilter === 'today') {
-          const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-          if (itemTime < startOfToday) return false;
-        } else if (timeFilter === 'week') {
-          const sevenDaysAgo = now.getTime() - 7 * 24 * 60 * 60 * 1000;
-          if (itemTime < sevenDaysAgo) return false;
-        } else if (timeFilter === 'month') {
-          const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
-          if (itemTime < startOfMonth) return false;
-        }
       }
 
       if (searchQuery.trim()) {
@@ -156,11 +214,11 @@ export const UserActivityNotificationsPanel: React.FC<UserActivityNotificationsP
       }
       return true;
     });
-  }, [activities, categoryFilter, timeFilter, searchQuery]);
+  }, [timeFilteredActivities, categoryFilter, searchQuery]);
 
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = {
-      all: activities.length,
+      all: timeFilteredActivities.length,
       trek_registration: 0,
       voucher_uploaded: 0,
       private_trek_request: 0,
@@ -170,14 +228,14 @@ export const UserActivityNotificationsPanel: React.FC<UserActivityNotificationsP
       mapminers_comment_posted: 0,
       gallery: 0,
     };
-    for (const a of activities) {
+    for (const a of timeFilteredActivities) {
       counts[a.type] = (counts[a.type] || 0) + 1;
       if (a.type === 'gallery_photo_uploaded' || a.type === 'gallery_comment_posted') {
         counts.gallery++;
       }
     }
     return counts;
-  }, [activities]);
+  }, [timeFilteredActivities]);
 
   const getTypeStyle = (type: UserActivityType) => {
     switch (type) {
@@ -240,14 +298,10 @@ export const UserActivityNotificationsPanel: React.FC<UserActivityNotificationsP
 
   const formatDateTime = (iso: string) => {
     if (!iso) return '';
+    const ms = parseItemTimestamp(iso);
+    if (!ms) return String(iso);
     try {
-      const trimmed = String(iso).trim();
-      const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d+)?$/.test(trimmed)
-        ? `${trimmed.replace(' ', 'T')}Z`
-        : trimmed;
-      const d = new Date(normalized);
-      if (isNaN(d.getTime())) return iso;
-      return `${d.toLocaleString('en-US', {
+      return `${new Date(ms).toLocaleString('en-US', {
         timeZone: 'Asia/Kathmandu',
         month: 'short',
         day: 'numeric',
@@ -257,8 +311,20 @@ export const UserActivityNotificationsPanel: React.FC<UserActivityNotificationsP
         hour12: true,
       })} NPT`;
     } catch {
-      return iso;
+      return String(iso);
     }
+  };
+
+  const maskUserName = (name: string): string => {
+    const trimmed = String(name || '').trim();
+    if (!trimmed || trimmed === '-') return name;
+    if (trimmed.length > 6) {
+      return `${trimmed.slice(0, 3)}${'*'.repeat(trimmed.length - 6)}${trimmed.slice(-3)}`;
+    }
+    if (trimmed.length >= 4) {
+      return `${trimmed.slice(0, 2)}${'*'.repeat(trimmed.length - 3)}${trimmed.slice(-1)}`;
+    }
+    return `${trimmed[0]}${'*'.repeat(Math.max(1, trimmed.length - 1))}`;
   };
 
   return (
@@ -272,22 +338,24 @@ export const UserActivityNotificationsPanel: React.FC<UserActivityNotificationsP
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-lg sm:text-xl font-black text-stone-900 tracking-tight">
-                User Activity &amp; Notifications Feed
+                {isMapMinersScope ? 'MapMiners Activity Feed' : 'User Activity & Notifications Feed'}
               </h2>
-              {unreadCount > 0 && (
+              {!isMapMinersScope && unreadCount > 0 && (
                 <span className="px-2.5 py-0.5 rounded-full bg-[#E08828] text-white text-[11px] font-black">
                   {unreadCount} New
                 </span>
               )}
             </div>
             <p className="text-xs text-stone-500 mt-0.5">
-              All trek registrations, payment vouchers, private trek requests, hiker reviews, MapMiners GPX uploads/downloads/comments, and gallery updates.
+              {isMapMinersScope
+                ? 'All MapMiners GPX uploads, map downloads, trail comments, and MapChat condition updates.'
+                : 'All trek registrations, payment vouchers, private trek requests, hiker reviews, MapMiners GPX uploads/downloads/comments, and gallery updates.'}
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2 self-start sm:self-center">
-          {unreadCount > 0 && (
+          {!isMapMinersScope && unreadCount > 0 && (
             <button
               type="button"
               onClick={handleMarkAllRead}
@@ -312,17 +380,25 @@ export const UserActivityNotificationsPanel: React.FC<UserActivityNotificationsP
       {/* Category Filter Pills & Search */}
       <div className="p-4 bg-[#FAF8F5] border-b border-[#EFEAE4] space-y-3">
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-          {[
-            { id: 'all', label: `All (${categoryCounts.all || 0})` },
-            { id: 'trek_registration', label: `Registrations (${categoryCounts.trek_registration || 0})` },
-            { id: 'voucher_uploaded', label: `Vouchers (${categoryCounts.voucher_uploaded || 0})` },
-            { id: 'private_trek_request', label: `Private Treks (${categoryCounts.private_trek_request || 0})` },
-            { id: 'feedback_submitted', label: `Reviews (${categoryCounts.feedback_submitted || 0})` },
-            { id: 'mapminers_gpx_uploaded', label: `GPX Uploads (${categoryCounts.mapminers_gpx_uploaded || 0})` },
-            { id: 'mapminers_map_downloaded', label: `Map Downloads (${categoryCounts.mapminers_map_downloaded || 0})` },
-            { id: 'mapminers_comment_posted', label: `Trail Comments (${categoryCounts.mapminers_comment_posted || 0})` },
-            { id: 'gallery', label: `Gallery (${categoryCounts.gallery || 0})` },
-          ].map((tab) => (
+          {(isMapMinersScope
+            ? [
+                { id: 'all', label: `All (${categoryCounts.all || 0})` },
+                { id: 'mapminers_gpx_uploaded', label: `GPX Uploads (${categoryCounts.mapminers_gpx_uploaded || 0})` },
+                { id: 'mapminers_map_downloaded', label: `Map Downloads (${categoryCounts.mapminers_map_downloaded || 0})` },
+                { id: 'mapminers_comment_posted', label: `Comments & Chat (${categoryCounts.mapminers_comment_posted || 0})` },
+              ]
+            : [
+                { id: 'all', label: `All (${categoryCounts.all || 0})` },
+                { id: 'trek_registration', label: `Registrations (${categoryCounts.trek_registration || 0})` },
+                { id: 'voucher_uploaded', label: `Vouchers (${categoryCounts.voucher_uploaded || 0})` },
+                { id: 'private_trek_request', label: `Private Treks (${categoryCounts.private_trek_request || 0})` },
+                { id: 'feedback_submitted', label: `Reviews (${categoryCounts.feedback_submitted || 0})` },
+                { id: 'mapminers_gpx_uploaded', label: `GPX Uploads (${categoryCounts.mapminers_gpx_uploaded || 0})` },
+                { id: 'mapminers_map_downloaded', label: `Map Downloads (${categoryCounts.mapminers_map_downloaded || 0})` },
+                { id: 'mapminers_comment_posted', label: `Trail Comments (${categoryCounts.mapminers_comment_posted || 0})` },
+                { id: 'gallery', label: `Gallery (${categoryCounts.gallery || 0})` },
+              ]
+          ).map((tab) => (
             <button
               key={tab.id}
               type="button"
@@ -345,7 +421,11 @@ export const UserActivityNotificationsPanel: React.FC<UserActivityNotificationsP
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by hiker name, phone, trek, trail, or comment..."
+              placeholder={
+                isMapMinersScope
+                  ? 'Search by user, trail name, or comment...'
+                  : 'Search by hiker name, phone, trek, trail, or comment...'
+              }
               className="w-full pl-9 pr-8 py-1.5 bg-white border border-[#E5E1DB] rounded-xl text-xs text-[#1F1F1F] placeholder:text-[#8B8680] focus:outline-none focus:border-[#7ABA42]"
             />
             {searchQuery && (
@@ -397,172 +477,285 @@ export const UserActivityNotificationsPanel: React.FC<UserActivityNotificationsP
           </div>
         ) : filteredActivities.length === 0 ? (
           <div className="py-12 px-4 text-center bg-[#FAF8F5] m-4 rounded-2xl border border-dashed border-[#E5E1DB] space-y-2">
-            <p className="text-sm font-bold text-[#1F1F1F]">No matching user activities found</p>
+            <p className="text-sm font-bold text-[#1F1F1F]">
+              {isMapMinersScope ? 'No matching MapMiners activities found' : 'No matching user activities found'}
+            </p>
             <p className="text-xs text-[#8B8680]">
-              New trek registrations, vouchers, reviews, GPX uploads/downloads, trail comments, and gallery posts will appear here automatically.
+              {isMapMinersScope
+                ? 'New GPX uploads, map downloads, trail comments, and MapChat updates will appear here automatically.'
+                : 'New trek registrations, vouchers, reviews, GPX uploads/downloads, trail comments, and gallery posts will appear here automatically.'}
             </p>
           </div>
         ) : (
-          <table className="w-full text-left border-collapse text-[11px]">
-            <thead>
-              <tr className="bg-[#FAF8F5] border-b border-[#E5E1DB] text-[10px] font-semibold text-[#6B6560] uppercase tracking-wider">
-                <th className="py-1.5 px-2.5 whitespace-nowrap">Activity Type</th>
-                <th className="py-1.5 px-2 whitespace-nowrap text-center">Status</th>
-                <th className="py-1.5 px-2.5 whitespace-nowrap">Date &amp; Time</th>
-                <th className="py-1.5 px-2.5 whitespace-nowrap">Hiker</th>
-                <th className="py-1.5 px-2.5 whitespace-nowrap">Trek</th>
-                <th className="py-1.5 px-2 whitespace-nowrap text-center">Group Size</th>
-                <th className="py-1.5 px-2.5 text-right whitespace-nowrap">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#EFEAE4]">
-              {filteredActivities.slice(0, visibleCount).map((item, idx) => {
-                const style = getTypeStyle(item.type);
-                const itemTime = new Date(item.createdAt || 0).getTime() || 0;
-                const isNew = !lastSeenAt || itemTime > lastSeenAt;
+          <>
+            {isMapMinersScope && (
+              <div className="md:hidden divide-y divide-[#EFEAE4]">
+                {filteredActivities.slice(0, visibleCount).map((item, idx) => {
+                  const style = getTypeStyle(item.type);
 
-                const hikerName = String(
-                  item.details?.Hiker ||
-                  item.details?.User ||
-                  item.details?.Contributor ||
-                  item.actorName ||
-                  '-'
-                );
+                  const hikerName = String(
+                    item.details?.Hiker ||
+                    item.details?.User ||
+                    item.details?.Uploader ||
+                    item.details?.Author ||
+                    item.details?.Contributor ||
+                    item.actorName ||
+                    '-'
+                  );
 
-                const trekVal = String(
-                  item.details?.Trek ||
-                  item.details?.Destination ||
-                  item.targetName ||
-                  '-'
-                );
+                  const trekVal = String(
+                    item.details?.Trek ||
+                    item.details?.['Trail Name'] ||
+                    item.details?.Trail ||
+                    item.details?.Destination ||
+                    item.targetName ||
+                    '-'
+                  );
 
-                const groupSizeVal = String(
-                  item.details?.['Group Size'] ||
-                  (item.details?.Pax ? `${item.details.Pax} Pax` : '') ||
-                  (item.summary.match(/\((\d+\s*Pax)\)/i)?.[1]) ||
-                  '-'
-                );
+                  const mapDetailsVal = String(
+                    item.details?.Comment ||
+                    item.details?.Message ||
+                    (item.type === 'mapminers_gpx_uploaded' && item.details?.Distance
+                      ? `${item.details.Distance}${item.details?.Difficulty ? ` • ${item.details.Difficulty}` : ''}`
+                      : '') ||
+                    item.details?.Type ||
+                    item.summary ||
+                    '-'
+                  );
 
-                return (
-                  <tr
-                    key={item.id}
-                    className={`transition-colors hover:bg-[#EFEAE4]/60 ${
-                      isNew ? 'bg-[#FFFDF9]' : idx % 2 === 0 ? 'bg-white' : 'bg-[#FAF8F5]'
-                    }`}
-                  >
-                    {/* Activity Type */}
-                    <td className="py-1.5 px-2.5 align-middle whitespace-nowrap">
-                      <div className="flex items-center gap-1.5">
-                        <div className="w-5 h-5 rounded-md bg-[#FAF8F5] border border-[#E5E1DB] flex items-center justify-center shrink-0">
-                          {React.cloneElement(style.icon, { className: 'w-2.5 h-2.5' })}
+                  return (
+                    <div
+                      key={item.id}
+                      className={`p-3 space-y-1.5 ${idx % 2 === 0 ? 'bg-white' : 'bg-[#FAF8F5]'}`}
+                    >
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <div className="w-5 h-5 rounded-md bg-[#FAF8F5] border border-[#E5E1DB] flex items-center justify-center shrink-0">
+                            {React.cloneElement(style.icon, { className: 'w-2.5 h-2.5' })}
+                          </div>
+                          <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-medium border ${style.badge}`}>
+                            {style.label}
+                          </span>
                         </div>
-                        <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-medium border ${style.badge}`}>
-                          {style.label}
+                        <span className="text-[10px] text-[#6B6560] whitespace-nowrap">
+                          {formatDateTime(item.createdAt)}
                         </span>
                       </div>
-                    </td>
 
-                    {/* Status */}
-                    <td className="py-1.5 px-2 align-middle text-center whitespace-nowrap">
-                      {isNew ? (
-                        <span className="px-1.5 py-0.2 rounded-full bg-[#E08828] text-white text-[8px] font-medium tracking-wide">
-                          New
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-[#1F1F1F] truncate min-w-0">
+                          {trekVal}
                         </span>
-                      ) : (
-                        <span className="text-[10px] text-[#8B8680] font-normal">
-                          Seen
+                        <span className="text-[11px] font-medium text-[#5A5551] shrink-0">
+                          {maskUserName(hikerName)}
                         </span>
-                      )}
-                    </td>
-
-                    {/* Date & Time */}
-                    <td className="py-1.5 px-2.5 align-middle whitespace-nowrap text-[#6B6560] font-normal text-[10px]">
-                      {formatDateTime(item.createdAt)}
-                    </td>
-
-                    {/* Hiker */}
-                    <td className="py-1.5 px-2.5 align-middle font-medium text-[#1F1F1F] whitespace-nowrap">
-                      {hikerName}
-                    </td>
-
-                    {/* Trek */}
-                    <td className="py-1.5 px-2.5 align-middle font-normal text-[#1F1F1F] whitespace-nowrap">
-                      {trekVal}
-                    </td>
-
-                    {/* Group Size */}
-                    <td className="py-1.5 px-2 align-middle text-center whitespace-nowrap">
-                      {groupSizeVal !== '-' ? (
-                        <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#FAF8F5] border border-[#E5E1DB] text-[10px] font-normal text-[#4A4541]">
-                          {groupSizeVal}
-                        </span>
-                      ) : (
-                        <span className="text-[#8B8680] font-normal">-</span>
-                      )}
-                    </td>
-
-                    {/* Actions */}
-                    <td className="py-1.5 px-2.5 align-middle text-right whitespace-nowrap">
-                      <div className="flex items-center justify-end gap-1">
-                        {item.imageUrl && (
-                          <button
-                            type="button"
-                            onClick={() => setPreviewImageUrl(item.imageUrl!)}
-                            className="group relative w-5 h-5 rounded overflow-hidden border border-[#E5E1DB] shadow-2xs shrink-0 cursor-pointer"
-                            title="Preview Attachment / Voucher"
-                          >
-                            <img
-                              src={item.imageUrl}
-                              alt={item.title}
-                              className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                            />
-                          </button>
-                        )}
-
-                        {item.linkUrl && (
-                          <a
-                            href={item.linkUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="px-1.5 py-0.5 rounded bg-[#FAF8F5] hover:bg-[#F0ECE7] border border-[#E5E1DB] text-[9px] font-normal text-[#1F1F1F] flex items-center gap-0.5 transition-colors"
-                            title="Open external link"
-                          >
-                            <ExternalLink className="w-2.5 h-2.5" />
-                            <span>Link</span>
-                          </a>
-                        )}
-
-                        {onNavigateTab && (
-                          <>
-                            {(item.type === 'trek_registration' ||
-                              item.type === 'voucher_uploaded' ||
-                              item.type === 'private_trek_request') && (
-                              <button
-                                type="button"
-                                onClick={() => onNavigateTab('bookings')}
-                                className="px-2 py-0.5 rounded bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[9px] font-medium text-blue-800 transition-colors cursor-pointer"
-                              >
-                                View Roster
-                              </button>
-                            )}
-                            {item.type === 'mapminers_gpx_uploaded' && (
-                              <button
-                                type="button"
-                                onClick={() => onNavigateTab('maps')}
-                                className="px-2 py-0.5 rounded bg-purple-50 hover:bg-purple-100 border border-purple-200 text-[9px] font-medium text-purple-800 transition-colors cursor-pointer"
-                              >
-                                Moderate Map
-                              </button>
-                            )}
-                          </>
-                        )}
                       </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+
+                      {mapDetailsVal && mapDetailsVal !== '-' && (
+                        <p className="text-[11px] text-[#5A5551] leading-snug break-words">
+                          {mapDetailsVal}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <table className={`w-full text-left border-collapse text-[11px] ${isMapMinersScope ? 'hidden md:table' : ''}`}>
+              <thead>
+                <tr className="bg-[#FAF8F5] border-b border-[#E5E1DB] text-[10px] font-semibold text-[#6B6560] uppercase tracking-wider">
+                  <th className="py-1.5 px-2.5 whitespace-nowrap">Activity Type</th>
+                  {!isMapMinersScope && (
+                    <th className="py-1.5 px-2 whitespace-nowrap text-center">Status</th>
+                  )}
+                  <th className="py-1.5 px-2.5 whitespace-nowrap">Date &amp; Time</th>
+                  <th className="py-1.5 px-2.5 whitespace-nowrap">{isMapMinersScope ? 'User' : 'Hiker'}</th>
+                  <th className="py-1.5 px-2.5 whitespace-nowrap">{isMapMinersScope ? 'Trail / Channel' : 'Trek'}</th>
+                  {isMapMinersScope ? (
+                    <th className="py-1.5 px-2.5">Details</th>
+                  ) : (
+                    <>
+                      <th className="py-1.5 px-2 whitespace-nowrap text-center">Group Size</th>
+                      <th className="py-1.5 px-2.5 text-right whitespace-nowrap">Actions</th>
+                    </>
+                  )}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#EFEAE4]">
+                {filteredActivities.slice(0, visibleCount).map((item, idx) => {
+                  const style = getTypeStyle(item.type);
+                  const itemTime = parseItemTimestamp(item.createdAt);
+                  const isNew = !lastSeenAt || itemTime > lastSeenAt;
+
+                  const hikerName = String(
+                    item.details?.Hiker ||
+                    item.details?.User ||
+                    item.details?.Uploader ||
+                    item.details?.Author ||
+                    item.details?.Contributor ||
+                    item.actorName ||
+                    '-'
+                  );
+
+                  const trekVal = String(
+                    item.details?.Trek ||
+                    item.details?.['Trail Name'] ||
+                    item.details?.Trail ||
+                    item.details?.Destination ||
+                    item.targetName ||
+                    '-'
+                  );
+
+                  const groupSizeVal = String(
+                    item.details?.['Group Size'] ||
+                    (item.details?.Pax ? `${item.details.Pax} Pax` : '') ||
+                    (item.summary.match(/\((\d+\s*Pax)\)/i)?.[1]) ||
+                    '-'
+                  );
+
+                  const mapDetailsVal = String(
+                    item.details?.Comment ||
+                    item.details?.Message ||
+                    (item.type === 'mapminers_gpx_uploaded' && item.details?.Distance
+                      ? `${item.details.Distance}${item.details?.Difficulty ? ` • ${item.details.Difficulty}` : ''}`
+                      : '') ||
+                    item.details?.Type ||
+                    item.summary ||
+                    '-'
+                  );
+
+                  return (
+                    <tr
+                      key={item.id}
+                      className={`transition-colors hover:bg-[#EFEAE4]/60 ${
+                        !isMapMinersScope && isNew ? 'bg-[#FFFDF9]' : idx % 2 === 0 ? 'bg-white' : 'bg-[#FAF8F5]'
+                      }`}
+                    >
+                      {/* Activity Type */}
+                      <td className="py-1.5 px-2.5 align-middle whitespace-nowrap">
+                        <div className="flex items-center gap-1.5">
+                          <div className="w-5 h-5 rounded-md bg-[#FAF8F5] border border-[#E5E1DB] flex items-center justify-center shrink-0">
+                            {React.cloneElement(style.icon, { className: 'w-2.5 h-2.5' })}
+                          </div>
+                          <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-medium border ${style.badge}`}>
+                            {style.label}
+                          </span>
+                        </div>
+                      </td>
+
+                      {/* Status */}
+                      {!isMapMinersScope && (
+                        <td className="py-1.5 px-2 align-middle text-center whitespace-nowrap">
+                          {isNew ? (
+                            <span className="px-1.5 py-0.2 rounded-full bg-[#E08828] text-white text-[8px] font-medium tracking-wide">
+                              New
+                            </span>
+                          ) : (
+                            <span className="text-[10px] text-[#8B8680] font-normal">
+                              Seen
+                            </span>
+                          )}
+                        </td>
+                      )}
+
+                      {/* Date & Time */}
+                      <td className="py-1.5 px-2.5 align-middle whitespace-nowrap text-[#6B6560] font-normal text-[10px]">
+                        {formatDateTime(item.createdAt)}
+                      </td>
+
+                      {/* Hiker / User */}
+                      <td className="py-1.5 px-2.5 align-middle font-medium text-[#1F1F1F] whitespace-nowrap">
+                        {isMapMinersScope ? maskUserName(hikerName) : hikerName}
+                      </td>
+
+                      {/* Trek / Trail */}
+                      <td className="py-1.5 px-2.5 align-middle font-normal text-[#1F1F1F] whitespace-nowrap">
+                        {trekVal}
+                      </td>
+
+                      {isMapMinersScope ? (
+                        <td className="py-1.5 px-2.5 align-middle text-[#5A5551] max-w-[320px] truncate" title={mapDetailsVal}>
+                          {mapDetailsVal}
+                        </td>
+                      ) : (
+                        <>
+                          {/* Group Size */}
+                          <td className="py-1.5 px-2 align-middle text-center whitespace-nowrap">
+                            {groupSizeVal !== '-' ? (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#FAF8F5] border border-[#E5E1DB] text-[10px] font-normal text-[#4A4541]">
+                                {groupSizeVal}
+                              </span>
+                            ) : (
+                              <span className="text-[#8B8680] font-normal">-</span>
+                            )}
+                          </td>
+
+                          {/* Actions */}
+                          <td className="py-1.5 px-2.5 align-middle text-right whitespace-nowrap">
+                            <div className="flex items-center justify-end gap-1">
+                              {item.imageUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() => setPreviewImageUrl(item.imageUrl!)}
+                                  className="group relative w-5 h-5 rounded overflow-hidden border border-[#E5E1DB] shadow-2xs shrink-0 cursor-pointer"
+                                  title="Preview Attachment / Voucher"
+                                >
+                                  <img
+                                    src={item.imageUrl}
+                                    alt={item.title}
+                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                                  />
+                                </button>
+                              )}
+
+                              {item.linkUrl && (
+                                <a
+                                  href={item.linkUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="px-1.5 py-0.5 rounded bg-[#FAF8F5] hover:bg-[#F0ECE7] border border-[#E5E1DB] text-[9px] font-normal text-[#1F1F1F] flex items-center gap-0.5 transition-colors"
+                                  title="Open external link"
+                                >
+                                  <ExternalLink className="w-2.5 h-2.5" />
+                                  <span>Link</span>
+                                </a>
+                              )}
+
+                              {onNavigateTab && (
+                                <>
+                                  {(item.type === 'trek_registration' ||
+                                    item.type === 'voucher_uploaded' ||
+                                    item.type === 'private_trek_request') && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onNavigateTab('bookings')}
+                                      className="px-2 py-0.5 rounded bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[9px] font-medium text-blue-800 transition-colors cursor-pointer"
+                                    >
+                                      View Roster
+                                    </button>
+                                  )}
+                                  {item.type === 'mapminers_gpx_uploaded' && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onNavigateTab('maps')}
+                                      className="px-2 py-0.5 rounded bg-purple-50 hover:bg-purple-100 border border-purple-200 text-[9px] font-medium text-purple-800 transition-colors cursor-pointer"
+                                    >
+                                      Moderate Map
+                                    </button>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </>
         )}
       </div>
 

@@ -770,6 +770,59 @@ export const CoordinatorHub: React.FC<CoordinatorHubProps> = ({
     return 1;
   };
 
+  const getUpdatesDisplay = (r: CoordinatorRow): string => {
+    const adminNote = (r.admin_notes || '').trim();
+    if (adminNote) return adminNote;
+
+    const raw = (r.person_remarks || '').trim();
+    if (!raw) return '';
+
+    const listName = String((r as any).list_name || '').trim().toLowerCase();
+    const candidateNames = [r.trek_name, currentTrek?.name]
+      .map((s) => String(s || '').trim().toLowerCase())
+      .filter(Boolean);
+    const candidateDates = [r.trek_date, currentTrek?.date]
+      .map((s) => String(s || '').trim().toLowerCase())
+      .filter(Boolean);
+
+    const isHikeAndDatePrefix = (prefix: string): boolean => {
+      const p = prefix.trim().toLowerCase();
+      if (!p) return false;
+      if (listName && p === listName) return true;
+      if (candidateNames.some((n) => p === n || p.startsWith(`${n} (`) || p.startsWith(`${n}(`))) {
+        return true;
+      }
+      if (candidateDates.some((d) => p.includes(`(${d})`) || p.endsWith(d))) {
+        return true;
+      }
+      if (/\([^)]*\b(?:20\d{2}|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|mon|tue|wed|thu|fri|sat|sun|flexible|custom|tbd)\b[^)]*\)\s*$/i.test(prefix)) {
+        return true;
+      }
+      if (/^#\d+\b/.test(p) || /^hike\s*#?\d+\b/i.test(p)) {
+        return true;
+      }
+      return false;
+    };
+
+    const bulletIdx = raw.indexOf('•');
+    if (bulletIdx !== -1) {
+      const head = raw.slice(0, bulletIdx).trim();
+      const tail = raw.slice(bulletIdx + 1).trim();
+      if (
+        isHikeAndDatePrefix(head) ||
+        /^(?:solo registration|solo participant|primary contact with\b|companion of\b|admin manual entry:)/i.test(tail)
+      ) {
+        return tail.replace(/^solo\s+registration$/i, 'Solo');
+      }
+    }
+
+    if (isHikeAndDatePrefix(raw)) {
+      return '';
+    }
+
+    return raw.replace(/^solo\s+registration$/i, 'Solo');
+  };
+
   // Metrics Calculations (Confirmed individual hikers from roster + assigned guides)
   const hikerCount = trekRegistrations.length;
   const totalRegistered =
@@ -886,8 +939,8 @@ export const CoordinatorHub: React.FC<CoordinatorHubProps> = ({
           valB = (b.age_group || '').toLowerCase();
           break;
         case 'updates':
-          valA = (a.admin_notes || '').toLowerCase();
-          valB = (b.admin_notes || '').toLowerCase();
+          valA = getUpdatesDisplay(a).toLowerCase();
+          valB = getUpdatesDisplay(b).toLowerCase();
           break;
         case 'totalHikes':
           valA = getHikerPastCount(a.phone || a.whatsapp || (a as any).whatsapp_number || '', a.full_name);
@@ -925,6 +978,30 @@ export const CoordinatorHub: React.FC<CoordinatorHubProps> = ({
   // Export CSV Excel
   const handleExportExcel = () => {
     if (!currentTrek) return;
+    const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+    const newPct = hikerCount > 0 ? Math.round((firstTimersCount / hikerCount) * 100) : 0;
+    const retPct = hikerCount > 0 ? Math.round((returningCount / hikerCount) * 100) : 0;
+
+    const summaryRows = [
+      [
+        esc('New vs Returning'),
+        esc(`New ${firstTimersCount} (${newPct}%)`),
+        esc(`Ret. ${returningCount} (${retPct}%)`),
+      ].join(','),
+      [
+        esc('Gender'),
+        esc(`F ${genderBreakdown.female} (${genderBreakdown.femalePct}%)`),
+        esc(`M ${genderBreakdown.male} (${genderBreakdown.malePct}%)`),
+      ].join(','),
+      [
+        esc('Age Group'),
+        ...(ageBreakdown.length > 0
+          ? ageBreakdown.map((item) => esc(`${item.group}: ${item.count} (${item.pct}%)`))
+          : [esc('—')]),
+      ].join(','),
+      '',
+    ];
+
     const headers = [
       'S.N.',
       'Full Name',
@@ -958,7 +1035,7 @@ export const CoordinatorHub: React.FC<CoordinatorHubProps> = ({
     ]);
 
     const csvContent =
-      '\uFEFF' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
+      '\uFEFF' + [...summaryRows, headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -1134,8 +1211,181 @@ export const CoordinatorHub: React.FC<CoordinatorHubProps> = ({
         return yPos + thH;
       };
 
+      const drawDemographicsStrip = (cardY: number): number => {
+        const newPct = hikerCount > 0 ? Math.round((firstTimersCount / hikerCount) * 100) : 0;
+        const retPct = hikerCount > 0 ? Math.round((returningCount / hikerCount) * 100) : 0;
+        const ageRgb: Array<[number, number, number]> = [
+          [22, 163, 74],   // #16A34A
+          [37, 99, 235],   // #2563EB
+          [147, 51, 234],  // #9333EA
+          [234, 88, 12],   // #EA580C
+          [8, 145, 178],   // #0891B2
+          [225, 29, 72],   // #E11D48
+        ];
+
+        const col1X = margin + 4;
+        const col1W = 78;
+        const div1X = margin + 85;
+        const col2X = margin + 89;
+        const col2W = 74;
+        const div2X = margin + 166;
+        const col3X = margin + 170;
+        const col3W = contentW - (col3X - margin) - 4;
+
+        // Pre-layout Age Group legend items so height adapts cleanly
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7);
+        const ageLegendItems: Array<{
+          label: string;
+          rgb: [number, number, number];
+          xOff: number;
+          line: number;
+        }> = [];
+        let curOff = 0;
+        let curLine = 0;
+        ageBreakdown.forEach((item, idx) => {
+          const label = `${item.group}: ${item.count} (${item.pct}%)`;
+          const itemW = 2.6 + doc.getTextWidth(label) + 4;
+          if (curOff > 0 && curOff + itemW > col3W) {
+            curLine += 1;
+            curOff = 0;
+          }
+          ageLegendItems.push({
+            label,
+            rgb: ageRgb[idx % ageRgb.length],
+            xOff: curOff,
+            line: curLine,
+          });
+          curOff += itemW;
+        });
+        const ageLines = ageBreakdown.length > 0 ? curLine + 1 : 1;
+        const cardH = ageLines > 1 ? 20.5 : 16;
+
+        // Card frame
+        doc.setFillColor(255, 255, 255);
+        doc.setDrawColor(231, 229, 228);
+        doc.roundedRect(margin, cardY, contentW, cardH, 2, 2, 'FD');
+
+        // Vertical dividers
+        doc.setDrawColor(245, 245, 244);
+        doc.line(div1X, cardY + 3, div1X, cardY + cardH - 3);
+        doc.line(div2X, cardY + 3, div2X, cardY + cardH - 3);
+
+        const titleY = cardY + 4.8;
+        const barY = cardY + 6.6;
+        const barH = 2;
+        const legendY = cardY + 12.2;
+
+        // Col 1: New vs Returning
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.5);
+        doc.setTextColor(31, 41, 55);
+        doc.text('New vs Returning', col1X, titleY);
+
+        doc.setFillColor(245, 245, 244);
+        doc.rect(col1X, barY, col1W, barH, 'F');
+        if (hikerCount > 0) {
+          const newW = (firstTimersCount / hikerCount) * col1W;
+          const retW = (returningCount / hikerCount) * col1W;
+          if (newW > 0) {
+            doc.setFillColor(37, 99, 235);
+            doc.rect(col1X, barY, newW, barH, 'F');
+          }
+          if (retW > 0) {
+            doc.setFillColor(22, 163, 74);
+            doc.rect(col1X + newW, barY, retW, barH, 'F');
+          }
+        }
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7);
+        const newLabel = `New ${firstTimersCount} (${newPct}%)`;
+        const retLabel = `Ret. ${returningCount} (${retPct}%)`;
+        doc.setFillColor(37, 99, 235);
+        doc.rect(col1X, legendY - 1.7, 1.8, 1.8, 'F');
+        doc.setTextColor(75, 85, 99);
+        doc.text(newLabel, col1X + 2.8, legendY);
+
+        const retStartX = col1X + 2.8 + doc.getTextWidth(newLabel) + 4.5;
+        doc.setFillColor(22, 163, 74);
+        doc.rect(retStartX, legendY - 1.7, 1.8, 1.8, 'F');
+        doc.text(retLabel, retStartX + 2.8, legendY);
+
+        // Col 2: Gender
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.5);
+        doc.setTextColor(31, 41, 55);
+        doc.text('Gender', col2X, titleY);
+
+        doc.setFillColor(245, 245, 244);
+        doc.rect(col2X, barY, col2W, barH, 'F');
+        const femW = (genderBreakdown.femalePct / 100) * col2W;
+        const maleW = (genderBreakdown.malePct / 100) * col2W;
+        if (femW > 0) {
+          doc.setFillColor(147, 51, 234);
+          doc.rect(col2X, barY, femW, barH, 'F');
+        }
+        if (maleW > 0) {
+          doc.setFillColor(37, 99, 235);
+          doc.rect(col2X + femW, barY, maleW, barH, 'F');
+        }
+
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7);
+        const femLabel = `F ${genderBreakdown.female} (${genderBreakdown.femalePct}%)`;
+        const maleLabel = `M ${genderBreakdown.male} (${genderBreakdown.malePct}%)`;
+        doc.setFillColor(147, 51, 234);
+        doc.rect(col2X, legendY - 1.7, 1.8, 1.8, 'F');
+        doc.setTextColor(126, 34, 206);
+        doc.text(femLabel, col2X + 2.8, legendY);
+
+        const maleStartX = col2X + 2.8 + doc.getTextWidth(femLabel) + 4.5;
+        doc.setFillColor(37, 99, 235);
+        doc.rect(maleStartX, legendY - 1.7, 1.8, 1.8, 'F');
+        doc.setTextColor(29, 78, 216);
+        doc.text(maleLabel, maleStartX + 2.8, legendY);
+
+        // Col 3: Age Group
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.5);
+        doc.setTextColor(31, 41, 55);
+        doc.text('Age Group', col3X, titleY);
+
+        doc.setFillColor(245, 245, 244);
+        doc.rect(col3X, barY, col3W, barH, 'F');
+        let segX = col3X;
+        ageBreakdown.forEach((item, idx) => {
+          const segW = (item.pct / 100) * col3W;
+          if (segW > 0) {
+            const [r, g, b] = ageRgb[idx % ageRgb.length];
+            doc.setFillColor(r, g, b);
+            doc.rect(segX, barY, segW, barH, 'F');
+            segX += segW;
+          }
+        });
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7);
+        if (ageLegendItems.length === 0) {
+          doc.setTextColor(156, 163, 175);
+          doc.text('—', col3X, legendY);
+        } else {
+          ageLegendItems.forEach((it) => {
+            const iy = legendY + it.line * 4.3;
+            const ix = col3X + it.xOff;
+            doc.setFillColor(it.rgb[0], it.rgb[1], it.rgb[2]);
+            doc.rect(ix, iy - 1.7, 1.8, 1.8, 'F');
+            doc.setTextColor(75, 85, 99);
+            doc.text(it.label, ix + 2.6, iy);
+          });
+        }
+
+        return cardY + cardH + 2.5;
+      };
+
       drawHeaderBanner();
-      let y = drawTableHeader(25);
+      const afterDemoY = drawDemographicsStrip(24.5);
+      let y = drawTableHeader(afterDemoY);
 
       const lineH = 3.6;
 
@@ -1171,7 +1421,7 @@ export const CoordinatorHub: React.FC<CoordinatorHubProps> = ({
           const ageVal = r.age_group || '—';
           const genderVal = r.gender || '—';
           const suggVal = r.suggestions || '—';
-          const updVal = r.admin_notes || r.person_remarks || '—';
+          const updVal = getUpdatesDisplay(r) || '—';
           const hasMed =
             Boolean(r.has_medical) &&
             r.has_medical!.toLowerCase() !== 'no' &&
@@ -1321,13 +1571,50 @@ export const CoordinatorHub: React.FC<CoordinatorHubProps> = ({
     const rowH = 40;
     const footerH = 44;
     const bodyRows = Math.max(1, orderedRoster.length);
-    const height = pad * 2 + headerH + thH + bodyRows * rowH + footerH;
 
     const canvas = document.createElement('canvas');
-    canvas.width = width * scale;
-    canvas.height = height * scale;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+
+    const newPct = hikerCount > 0 ? Math.round((firstTimersCount / hikerCount) * 100) : 0;
+    const retPct = hikerCount > 0 ? Math.round((returningCount / hikerCount) * 100) : 0;
+    const ageHexColors = ['#16A34A', '#2563EB', '#9333EA', '#EA580C', '#0891B2', '#E11D48'];
+
+    const demoCol1X = pad + 20;
+    const demoCol1W = 240;
+    const demoDiv1X = pad + 276;
+    const demoCol2X = pad + 292;
+    const demoCol2W = 240;
+    const demoDiv2X = pad + 548;
+    const demoCol3X = pad + 564;
+    const demoCol3W = cardW - (demoCol3X - pad) - 20;
+
+    // Pre-layout Age Group legend items so the demographics strip height fits cleanly
+    ctx.font = '600 11px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+    const ageLegendItems: Array<{ label: string; color: string; xOff: number; line: number }> = [];
+    let ageXOff = 0;
+    let ageLine = 0;
+    ageBreakdown.forEach((item, idx) => {
+      const label = `${item.group}: ${item.count} (${item.pct}%)`;
+      const itemW = 14 + ctx.measureText(label).width + 14;
+      if (ageXOff > 0 && ageXOff + itemW > demoCol3W) {
+        ageLine += 1;
+        ageXOff = 0;
+      }
+      ageLegendItems.push({
+        label,
+        color: ageHexColors[idx % ageHexColors.length],
+        xOff: ageXOff,
+        line: ageLine,
+      });
+      ageXOff += itemW;
+    });
+    const ageLinesCount = ageBreakdown.length > 0 ? ageLine + 1 : 1;
+    const demoH = ageLinesCount > 1 ? 86 : 68;
+
+    const height = pad * 2 + headerH + demoH + thH + bodyRows * rowH + footerH;
+    canvas.width = width * scale;
+    canvas.height = height * scale;
 
     ctx.scale(scale, scale);
 
@@ -1408,8 +1695,139 @@ export const CoordinatorHub: React.FC<CoordinatorHubProps> = ({
     ctx.fillText(brandText, pad + cardW - brandW / 2 - 20, pad + 36);
     ctx.textAlign = 'left';
 
-    // Divider under header
-    const thY = pad + headerH;
+    // Demographics strip (New vs Returning, Gender, Age Group)
+    const demoY = pad + headerH;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(pad, demoY, cardW, demoH);
+    ctx.strokeStyle = '#F3F4F6';
+    ctx.beginPath();
+    ctx.moveTo(pad, demoY);
+    ctx.lineTo(pad + cardW, demoY);
+    ctx.moveTo(demoDiv1X, demoY + 12);
+    ctx.lineTo(demoDiv1X, demoY + demoH - 12);
+    ctx.moveTo(demoDiv2X, demoY + 12);
+    ctx.lineTo(demoDiv2X, demoY + demoH - 12);
+    ctx.stroke();
+
+    const dTitleY = demoY + 17;
+    const dBarY = demoY + 29;
+    const dBarH = 8;
+    const dLegendY = demoY + 51;
+
+    const drawBarSegments = (
+      x: number,
+      yPos: number,
+      w: number,
+      h: number,
+      segments: Array<{ pctWidth: number; color: string }>
+    ) => {
+      ctx.save();
+      drawRoundRect(x, yPos, w, h, h / 2);
+      ctx.fillStyle = '#F5F5F4';
+      ctx.fill();
+      ctx.clip();
+      let sx = x;
+      segments.forEach((seg) => {
+        if (seg.pctWidth > 0) {
+          ctx.fillStyle = seg.color;
+          ctx.fillRect(sx, yPos, seg.pctWidth, h);
+          sx += seg.pctWidth;
+        }
+      });
+      ctx.restore();
+    };
+
+    // Col 1: New vs Returning
+    ctx.fillStyle = '#1F2937';
+    ctx.font = '800 11px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+    ctx.fillText('New vs Returning', demoCol1X, dTitleY);
+    drawBarSegments(
+      demoCol1X,
+      dBarY,
+      demoCol1W,
+      dBarH,
+      hikerCount > 0
+        ? [
+            { pctWidth: (firstTimersCount / hikerCount) * demoCol1W, color: '#2563EB' },
+            { pctWidth: (returningCount / hikerCount) * demoCol1W, color: '#16A34A' },
+          ]
+        : []
+    );
+
+    ctx.font = '600 11px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+    const cNewLabel = `New ${firstTimersCount} (${newPct}%)`;
+    const cRetLabel = `Ret. ${returningCount} (${retPct}%)`;
+    drawRoundRect(demoCol1X, dLegendY - 4, 8, 8, 2);
+    ctx.fillStyle = '#2563EB';
+    ctx.fill();
+    ctx.fillStyle = '#4B5563';
+    ctx.fillText(cNewLabel, demoCol1X + 12, dLegendY);
+
+    const cRetX = demoCol1X + 12 + ctx.measureText(cNewLabel).width + 12;
+    drawRoundRect(cRetX, dLegendY - 4, 8, 8, 2);
+    ctx.fillStyle = '#16A34A';
+    ctx.fill();
+    ctx.fillStyle = '#4B5563';
+    ctx.fillText(cRetLabel, cRetX + 12, dLegendY);
+
+    // Col 2: Gender
+    ctx.fillStyle = '#1F2937';
+    ctx.font = '800 11px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+    ctx.fillText('Gender', demoCol2X, dTitleY);
+    drawBarSegments(demoCol2X, dBarY, demoCol2W, dBarH, [
+      { pctWidth: (genderBreakdown.femalePct / 100) * demoCol2W, color: '#9333EA' },
+      { pctWidth: (genderBreakdown.malePct / 100) * demoCol2W, color: '#2563EB' },
+    ]);
+
+    ctx.font = '600 11px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+    const cFemLabel = `F ${genderBreakdown.female} (${genderBreakdown.femalePct}%)`;
+    const cMaleLabel = `M ${genderBreakdown.male} (${genderBreakdown.malePct}%)`;
+    drawRoundRect(demoCol2X, dLegendY - 4, 8, 8, 2);
+    ctx.fillStyle = '#9333EA';
+    ctx.fill();
+    ctx.fillStyle = '#7E22CE';
+    ctx.fillText(cFemLabel, demoCol2X + 12, dLegendY);
+
+    const cMaleX = demoCol2X + 12 + ctx.measureText(cFemLabel).width + 12;
+    drawRoundRect(cMaleX, dLegendY - 4, 8, 8, 2);
+    ctx.fillStyle = '#2563EB';
+    ctx.fill();
+    ctx.fillStyle = '#1D4ED8';
+    ctx.fillText(cMaleLabel, cMaleX + 12, dLegendY);
+
+    // Col 3: Age Group
+    ctx.fillStyle = '#1F2937';
+    ctx.font = '800 11px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+    ctx.fillText('Age Group', demoCol3X, dTitleY);
+    drawBarSegments(
+      demoCol3X,
+      dBarY,
+      demoCol3W,
+      dBarH,
+      ageBreakdown.map((item, idx) => ({
+        pctWidth: (item.pct / 100) * demoCol3W,
+        color: ageHexColors[idx % ageHexColors.length],
+      }))
+    );
+
+    ctx.font = '600 11px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+    if (ageLegendItems.length === 0) {
+      ctx.fillStyle = '#9CA3AF';
+      ctx.fillText('—', demoCol3X, dLegendY);
+    } else {
+      ageLegendItems.forEach((it) => {
+        const iy = dLegendY + it.line * 18;
+        const ix = demoCol3X + it.xOff;
+        drawRoundRect(ix, iy - 4, 8, 8, 2);
+        ctx.fillStyle = it.color;
+        ctx.fill();
+        ctx.fillStyle = '#4B5563';
+        ctx.fillText(it.label, ix + 12, iy);
+      });
+    }
+
+    // Divider under demographics strip
+    const thY = demoY + demoH;
     ctx.fillStyle = '#F8FAFC';
     ctx.fillRect(pad, thY, cardW, thH);
     ctx.strokeStyle = '#E5E7EB';
@@ -1784,7 +2202,7 @@ export const CoordinatorHub: React.FC<CoordinatorHubProps> = ({
           currentTrek?.hike_number && currentTrek.hike_number !== 'TBD'
             ? `#${currentTrek.hike_number}`
             : '';
-        const ageColors = ['bg-[#DC2626]', 'bg-[#EA580C]', 'bg-[#D97706]', 'bg-[#2563EB]'];
+        const ageColors = ['bg-[#16A34A]', 'bg-[#2563EB]', 'bg-[#9333EA]', 'bg-[#EA580C]', 'bg-[#0891B2]', 'bg-[#E11D48]'];
 
         return (
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-2.5">
@@ -2191,8 +2609,8 @@ export const CoordinatorHub: React.FC<CoordinatorHubProps> = ({
                       </td>
 
                       {/* UPDATES */}
-                      <td className="py-2 px-2.5 text-stone-500 max-w-[150px] truncate text-xs" title={r.admin_notes || r.person_remarks}>
-                        {r.admin_notes || r.person_remarks || '—'}
+                      <td className="py-2 px-2.5 text-stone-500 max-w-[150px] truncate text-xs" title={getUpdatesDisplay(r)}>
+                        {getUpdatesDisplay(r) || '—'}
                       </td>
 
                       {/* MEDICAL */}

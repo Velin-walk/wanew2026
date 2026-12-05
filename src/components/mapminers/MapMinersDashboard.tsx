@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Search, Compass, X, Filter, RefreshCw, Upload, AlertTriangle, ListFilter, MapPin, Map as MapIcon, MessageSquare, Bookmark } from 'lucide-react';
+import { Search, Compass, X, Filter, RefreshCw, Upload, AlertTriangle, ListFilter, MapPin, Map as MapIcon, MessageSquare, Bookmark, Activity } from 'lucide-react';
 import MapView from './MapView';
 import RouteCard from './RouteCard';
 import RouteDetail from './RouteDetail';
@@ -12,6 +12,7 @@ import { isAdminEmail } from '../../adminUtils';
 import { db } from '../../lib/firebase';
 // Firestore methods removed as app now uses Cloudflare D1 for storage
 import MapChat from './MapChat';
+import { UserActivityNotificationsPanel } from '../admin/UserActivityNotificationsPanel';
 
 interface MapMinersDashboardProps {
   currentUserEmail?: string;
@@ -33,7 +34,7 @@ export default function MapMinersDashboard({
   const [filterDifficulty, setFilterDifficulty] = useState('All');
   const [sortBy, setSortBy] = useState('name');
   const [showFilters, setShowFilters] = useState(false);
-  const [minerTab, setMinerTab] = useState<'all' | 'my' | 'chat' | 'map'>('map');
+  const [minerTab, setMinerTab] = useState<'all' | 'my' | 'chat' | 'activity' | 'map'>('map');
   const [myMapsFilter, setMyMapsFilter] = useState<'all' | 'saved' | 'contributed'>('all');
   const [loadingState, setLoadingState] = useState<{ status: 'idle' | 'loading' | 'done' | 'error'; errors: string[] }>({ status: 'idle', errors: [] });
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
@@ -714,7 +715,7 @@ export default function MapMinersDashboard({
   return (
     <div className="flex flex-col h-[calc(100vh-64px)] w-full overflow-hidden bg-[#F9F7F5] relative text-neutral-800 pb-[62px] md:pb-0">
       
-      {/* Pinned Top Bar (All Trails | My Maps | MapChat | Map) - Always visible */}
+      {/* Pinned Top Bar (All Trails | My Maps | MapChat | Activity | Map) - Always visible */}
       <div className="bg-white border-b border-neutral-200 px-3 py-2 shrink-0 z-20">
         <div className="flex gap-1 bg-neutral-100 p-1 rounded-xl max-w-2xl mx-auto">
           <button
@@ -723,7 +724,7 @@ export default function MapMinersDashboard({
               setMinerTab('all');
               setSidebarOpen(true);
             }}
-            className={`flex-1 flex items-center justify-center gap-1 py-2 px-1 min-h-[36px] rounded-lg text-[11px] font-bold transition-all active:scale-95 cursor-pointer select-none ${
+            className={`flex-1 flex items-center justify-center gap-1 py-2 px-1 min-h-[36px] rounded-lg text-[10px] sm:text-[11px] font-bold transition-all active:scale-95 cursor-pointer select-none ${
               minerTab === 'all' && sidebarOpen
                 ? 'bg-white text-neutral-800 shadow-xs'
                 : 'text-neutral-500 hover:text-neutral-800'
@@ -738,7 +739,7 @@ export default function MapMinersDashboard({
               setMinerTab('my');
               setSidebarOpen(true);
             }}
-            className={`flex-1 flex items-center justify-center gap-1 px-1 py-2 min-h-[36px] rounded-lg text-[11px] font-bold transition-all active:scale-95 cursor-pointer select-none relative ${
+            className={`flex-1 flex items-center justify-center gap-1 px-1 py-2 min-h-[36px] rounded-lg text-[10px] sm:text-[11px] font-bold transition-all active:scale-95 cursor-pointer select-none relative ${
               minerTab === 'my' && sidebarOpen
                 ? 'bg-white text-neutral-800 shadow-xs'
                 : 'text-neutral-500 hover:text-neutral-800'
@@ -753,7 +754,7 @@ export default function MapMinersDashboard({
               setMinerTab('chat');
               setSidebarOpen(true);
             }}
-            className={`flex-1 flex items-center justify-center gap-1 px-1 py-2 min-h-[36px] rounded-lg text-[11px] font-bold transition-all active:scale-95 cursor-pointer select-none relative ${
+            className={`flex-1 flex items-center justify-center gap-1 px-1 py-2 min-h-[36px] rounded-lg text-[10px] sm:text-[11px] font-bold transition-all active:scale-95 cursor-pointer select-none relative ${
               minerTab === 'chat' && sidebarOpen
                 ? 'bg-white text-neutral-800 shadow-xs'
                 : 'text-neutral-500 hover:text-neutral-800'
@@ -765,10 +766,25 @@ export default function MapMinersDashboard({
           <button
             type="button"
             onClick={() => {
+              setMinerTab('activity');
+              setSidebarOpen(true);
+            }}
+            className={`flex-1 flex items-center justify-center gap-1 px-1 py-2 min-h-[36px] rounded-lg text-[10px] sm:text-[11px] font-bold transition-all active:scale-95 cursor-pointer select-none relative ${
+              minerTab === 'activity' && sidebarOpen
+                ? 'bg-white text-neutral-800 shadow-xs'
+                : 'text-neutral-500 hover:text-neutral-800'
+            }`}
+          >
+            <Activity className="w-3.5 h-3.5 text-[#7ABA42] shrink-0" />
+            <span className="truncate">Activity</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
               setMinerTab('map');
               setSidebarOpen(false);
             }}
-            className={`flex-1 flex items-center justify-center gap-1 px-1 py-2 min-h-[36px] rounded-lg text-[11px] font-bold transition-all active:scale-95 cursor-pointer select-none ${
+            className={`flex-1 flex items-center justify-center gap-1 px-1 py-2 min-h-[36px] rounded-lg text-[10px] sm:text-[11px] font-bold transition-all active:scale-95 cursor-pointer select-none ${
               minerTab === 'map' || !sidebarOpen
                 ? 'bg-white text-neutral-800 shadow-xs'
                 : 'text-neutral-500 hover:text-neutral-800'
@@ -785,9 +801,13 @@ export default function MapMinersDashboard({
       <div className="flex-1 flex min-h-0 w-full relative overflow-hidden">
         {/* Sidebar List Pane */}
         <div className={`transition-all duration-300 shrink-0 border-r border-neutral-200 bg-white flex flex-col h-full z-10 ${
-          sidebarOpen ? 'w-full md:w-[360px]' : 'w-0 overflow-hidden border-r-0'
+          !sidebarOpen
+            ? 'w-0 overflow-hidden border-r-0'
+            : minerTab === 'activity'
+            ? 'w-full border-r-0'
+            : 'w-full md:w-[360px]'
         }`}>
-          {minerTab !== 'chat' && (
+          {minerTab !== 'chat' && minerTab !== 'activity' && (
             <div className="p-3 border-b border-neutral-100 shrink-0 space-y-2.5">
               {/* Sub-Filter Pills inside My Maps (All | Saved | Contributed) */}
               {minerTab === 'my' && (
@@ -913,6 +933,12 @@ export default function MapMinersDashboard({
           <div className={`flex-1 min-h-0 flex flex-col ${minerTab === 'chat' ? 'overflow-hidden' : 'overflow-y-auto no-scrollbar'}`}>
             {minerTab === 'chat' ? (
               <MapChat currentUserEmail={currentUserEmail} />
+            ) : minerTab === 'activity' ? (
+              <div className="p-3 sm:p-5 bg-[#F9F7F5] min-h-full">
+                <div className="max-w-6xl mx-auto">
+                  <UserActivityNotificationsPanel scope="mapminers" />
+                </div>
+              </div>
             ) : isLoading ? (
               <div className="p-4 space-y-3 animate-pulse">
                 {[1, 2, 3, 4].map((i) => (
@@ -997,7 +1023,7 @@ export default function MapMinersDashboard({
           </div>
 
           {/* Detailed Sheet overlay (Float style to preserve Map canvas aspect ratio) */}
-          {activeRoute && (
+          {activeRoute && minerTab !== 'activity' && (
             <div className="absolute bottom-3 left-3 right-3 md:left-auto md:right-3 md:w-[380px] z-[1000]">
               <RouteDetail
                 route={activeRoute}
