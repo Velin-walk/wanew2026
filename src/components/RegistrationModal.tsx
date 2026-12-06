@@ -43,6 +43,105 @@ interface RegistrationModalProps {
   existingBookings?: Booking[];
 }
 
+const TRUSTED_EMAIL_DOMAINS = new Set([
+  'gmail.com',
+  'googlemail.com',
+  'yahoo.com',
+  'yahoo.co.uk',
+  'yahoo.co.in',
+  'outlook.com',
+  'hotmail.com',
+  'live.com',
+  'msn.com',
+  'icloud.com',
+  'me.com',
+  'mac.com',
+  'proton.me',
+  'protonmail.com',
+  'aol.com',
+  'zoho.com',
+  'yandex.com',
+  'gmx.com',
+]);
+
+const emailDomainCache = new Map<string, { valid: boolean; reason?: string }>();
+
+const isValidEmailFormat = (value: string): boolean => {
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 254 || trimmed.includes('..')) return false;
+  const parts = trimmed.split('@');
+  if (parts.length !== 2) return false;
+  const [local, domain] = parts;
+  if (!local || local.length > 64 || local.startsWith('.') || local.endsWith('.')) return false;
+  if (/\s/.test(local)) return false;
+  return /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i.test(domain);
+};
+
+const verifyEmailDomainMx = async (emailAddr: string): Promise<{ valid: boolean; reason?: string }> => {
+  const domain = emailAddr.trim().split('@')[1]?.toLowerCase() || '';
+  if (!domain) return { valid: false, reason: 'Please enter a valid email address.' };
+  if (TRUSTED_EMAIL_DOMAINS.has(domain)) return { valid: true };
+  const cached = emailDomainCache.get(domain);
+  if (cached) return cached;
+
+  const queryDns = async (type: 'MX' | 'A', signal: AbortSignal) => {
+    const res = await fetch(
+      `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(domain)}&type=${type}`,
+      { headers: { Accept: 'application/dns-json' }, signal }
+    );
+    if (!res.ok) return null;
+    return res.json();
+  };
+
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 2500);
+
+  try {
+    const mxData = await queryDns('MX', controller.signal);
+    if (!mxData) return { valid: true };
+
+    if (mxData.Status === 3) {
+      const result = {
+        valid: false,
+        reason: `The email domain "@${domain}" does not exist. Please check for typos.`,
+      };
+      emailDomainCache.set(domain, result);
+      return result;
+    }
+
+    if (mxData.Status === 0) {
+      const hasMx = Array.isArray(mxData.Answer) && mxData.Answer.some((a: any) => a.type === 15 && a.data);
+      if (hasMx) {
+        const result = { valid: true };
+        emailDomainCache.set(domain, result);
+        return result;
+      }
+
+      const aData = await queryDns('A', controller.signal);
+      if (aData && (aData.Status === 0 || aData.Status === 3)) {
+        const hasA = aData.Status === 0 && Array.isArray(aData.Answer) && aData.Answer.some((a: any) => a.type === 1);
+        if (hasA) {
+          const result = { valid: true };
+          emailDomainCache.set(domain, result);
+          return result;
+        }
+        const result = {
+          valid: false,
+          reason: `The email domain "@${domain}" cannot receive emails. Please check for typos.`,
+        };
+        emailDomainCache.set(domain, result);
+        return result;
+      }
+    }
+
+    return { valid: true };
+  } catch {
+    return { valid: true };
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
+};
+
 export const RegistrationModal: React.FC<RegistrationModalProps> = ({
   trek,
   allTreks = [],
@@ -179,6 +278,7 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
   // UI state
   const [isReviewMode, setIsReviewMode] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [verifyingEmail, setVerifyingEmail] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isAutoFilled, setIsAutoFilled] = useState(false);
   const [submissionProgress, setSubmissionProgress] = useState<number>(0);
@@ -429,8 +529,8 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
       setError('Please enter your phone number.');
       return false;
     }
-    if (!email.trim()) {
-      setError('Please enter a valid email address.');
+    if (!isValidEmailFormat(email)) {
+      setError('Please enter a valid email address (e.g. name@gmail.com).');
       return false;
     }
     if (!gender) {
@@ -454,10 +554,20 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
     return true;
   };
 
-  const handleProceedToReview = (e: React.FormEvent) => {
+  const handleProceedToReview = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (validateForm()) {
+    if (!validateForm()) return;
+
+    setVerifyingEmail(true);
+    try {
+      const check = await verifyEmailDomainMx(email);
+      if (!check.valid) {
+        setError(check.reason || 'Please enter a valid email address.');
+        return;
+      }
       setIsReviewMode(true);
+    } finally {
+      setVerifyingEmail(false);
     }
   };
 
@@ -1356,10 +1466,20 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                 <button
                   type="submit"
                   id="reviewBtn"
-                  className="w-full min-h-[44px] py-2.5 px-3 sm:px-6 bg-[#7ABA42] hover:bg-[#6AA437] text-white font-bold rounded-xl text-sm transition-all shadow-sm active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer"
+                  disabled={verifyingEmail}
+                  className="w-full min-h-[44px] py-2.5 px-3 sm:px-6 bg-[#7ABA42] hover:bg-[#6AA437] text-white font-bold rounded-xl text-sm transition-all shadow-sm active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-wait"
                 >
-                  <span>Review & Confirm Registration</span>
-                  <ChevronRight className="w-4 h-4" />
+                  {verifyingEmail ? (
+                    <>
+                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      <span>Verifying email...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Review & Confirm Registration</span>
+                      <ChevronRight className="w-4 h-4" />
+                    </>
+                  )}
                 </button>
                 <p className="text-[10px] text-[#A8A29E] text-center">
                   Instant registration linked with WhatsApp coordination group.

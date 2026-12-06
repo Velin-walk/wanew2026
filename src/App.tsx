@@ -169,7 +169,25 @@ function MainApp() {
 
   const [feedbackModalTrek, setFeedbackModalTrek] = useState<Trek | null>(null);
   const [feedbackModalBooking, setFeedbackModalBooking] = useState<Booking | null>(null);
-  const [showFeedbackModal, setShowFeedbackModal] = useState(false);
+  const isReviewPageQuery = (search: string = window.location.search) => {
+    try {
+      const searchParams = new URLSearchParams(search);
+      const pageParam = searchParams.get('page') || searchParams.get('info') || searchParams.get('view');
+      if (!pageParam) return false;
+      const norm = pageParam.toLowerCase().replace(/[^a-z0-9_]/g, '');
+      return (
+        norm === 'reviews' ||
+        norm === 'review' ||
+        norm === 'rateandreview' ||
+        norm === 'feedback' ||
+        norm === 'hikerreviews'
+      );
+    } catch {
+      return false;
+    }
+  };
+  const [showFeedbackModal, setShowFeedbackModal] = useState(() => isReviewPageQuery());
+  const handledReviewUrlRef = useRef<string | null>(null);
   const [showMapMinerContribute, setShowMapMinerContribute] = useState(false);
   const [infoModalPage, setInfoModalPage] = useState<SubPageType | null>(() => {
     try {
@@ -177,7 +195,6 @@ function MainApp() {
       const pageParam = searchParams.get('page') || searchParams.get('info') || searchParams.get('view');
       if (pageParam) {
         const norm = pageParam.toLowerCase().replace(/[^a-z0-9_]/g, '');
-        if (norm === 'reviews' || norm === 'review' || norm === 'rateandreview' || norm === 'feedback' || norm === 'hikerreviews') return 'reviews';
         if (norm === 'payment' || norm === 'pricing' || norm === 'pay' || norm === 'qr') return 'payment';
         if (norm === 'blogs' || norm === 'blog' || norm === 'stories') return 'blogs';
         if (norm === 'trek_tips' || norm === 'trektips' || norm === 'tips' || norm === 'gear' || norm === 'packing') return 'trek_tips';
@@ -1040,27 +1057,38 @@ function MainApp() {
           setCurrentTab('mapminers');
         }
 
-        // 2. Info Pages Modal Routing (?page=reviews, ?page=payment, ?page=blogs, ?page=trek_tips, etc.)
+        // 2. Direct Review Form & Info Pages Modal Routing (?page=reviews -> review form; ?page=payment, ?page=blogs, ?page=trek_tips, etc.)
         const pageParam = searchParams.get('page') || searchParams.get('info') || searchParams.get('view');
         if (pageParam) {
           const norm = pageParam.toLowerCase().replace(/[^a-z0-9_]/g, '');
           if (norm === 'reviews' || norm === 'review' || norm === 'rateandreview' || norm === 'feedback' || norm === 'hikerreviews') {
-            setInfoModalPage('reviews');
-          } else if (norm === 'payment' || norm === 'pricing' || norm === 'pay' || norm === 'qr') {
-            setInfoModalPage('payment');
-          } else if (norm === 'blogs' || norm === 'blog' || norm === 'stories') {
-            setInfoModalPage('blogs');
-          } else if (norm === 'trek_tips' || norm === 'trektips' || norm === 'tips' || norm === 'gear' || norm === 'packing') {
-            setInfoModalPage('trek_tips');
-          } else if (norm === 'safety_policy' || norm === 'safetypolicy' || norm === 'safety' || norm === 'refund') {
-            setInfoModalPage('safety_policy');
-          } else if (norm === 'request_private_trek' || norm === 'requestprivatetrek' || norm === 'privatetrek' || norm === 'private') {
-            setInfoModalPage('request_private_trek');
-          } else if (norm === 'contact' || norm === 'support') {
-            setInfoModalPage('contact');
-          } else if (norm === 'about') {
-            setInfoModalPage('about');
+            if (handledReviewUrlRef.current !== window.location.search) {
+              handledReviewUrlRef.current = window.location.search;
+              const latestBooking = bookings[0] || latestUserBooking || null;
+              setFeedbackModalBooking(latestBooking);
+              setFeedbackModalTrek(latestBooking ? findTrekForBooking(latestBooking) : null);
+              setShowFeedbackModal(true);
+            }
+          } else {
+            handledReviewUrlRef.current = null;
+            if (norm === 'payment' || norm === 'pricing' || norm === 'pay' || norm === 'qr') {
+              setInfoModalPage('payment');
+            } else if (norm === 'blogs' || norm === 'blog' || norm === 'stories') {
+              setInfoModalPage('blogs');
+            } else if (norm === 'trek_tips' || norm === 'trektips' || norm === 'tips' || norm === 'gear' || norm === 'packing') {
+              setInfoModalPage('trek_tips');
+            } else if (norm === 'safety_policy' || norm === 'safetypolicy' || norm === 'safety' || norm === 'refund') {
+              setInfoModalPage('safety_policy');
+            } else if (norm === 'request_private_trek' || norm === 'requestprivatetrek' || norm === 'privatetrek' || norm === 'private') {
+              setInfoModalPage('request_private_trek');
+            } else if (norm === 'contact' || norm === 'support') {
+              setInfoModalPage('contact');
+            } else if (norm === 'about') {
+              setInfoModalPage('about');
+            }
           }
+        } else {
+          handledReviewUrlRef.current = null;
         }
 
         // 3. Register Form Direct Routing (?page=register or ?register=... or ?action=register)
