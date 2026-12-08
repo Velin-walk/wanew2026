@@ -120,6 +120,14 @@ function MainApp() {
       }
       if (hash === '#admin') return 'admin';
       if (searchParams.has('route') || hash === '#mapminers') return 'mapminers';
+      const hasTrekDeepLink = Boolean(
+        searchParams.get('trek') ||
+          searchParams.get('hike') ||
+          searchParams.get('id') ||
+          searchParams.get('faq') ||
+          /^#(?:itinerary|trek|faq)-/i.test(hash)
+      );
+      if (hasTrekDeepLink) return 'treks';
       const savedTab = sessionStorage.getItem('wnw_active_tab');
       if (
         savedTab === 'treks' ||
@@ -188,6 +196,8 @@ function MainApp() {
   };
   const [showFeedbackModal, setShowFeedbackModal] = useState(() => isReviewPageQuery());
   const handledReviewUrlRef = useRef<string | null>(null);
+  const handledTrekFetchKeyRef = useRef<string | null>(null);
+  const closedTrekUrlKeyRef = useRef<string | null>(null);
   const [showMapMinerContribute, setShowMapMinerContribute] = useState(false);
   const [infoModalPage, setInfoModalPage] = useState<SubPageType | null>(() => {
     try {
@@ -315,6 +325,11 @@ function MainApp() {
   }, [isAtRootScreen, hasAnyModalOpen, currentTab]);
 
   const closeAllOverlays = useCallback(() => {
+    try {
+      if (navStateRef.current.itineraryModalTrek) {
+        closedTrekUrlKeyRef.current = `${window.location.search}${window.location.hash}`;
+      }
+    } catch {}
     setItineraryModalTrek(null);
     setInfoModalPage(null);
     setSelectedTrekForRegister(null);
@@ -508,6 +523,9 @@ function MainApp() {
       } else if (s.selectedTrekForRegister) {
         setSelectedTrekForRegister(null);
       } else if (s.itineraryModalTrek) {
+        try {
+          closedTrekUrlKeyRef.current = `${window.location.search}${window.location.hash}`;
+        } catch {}
         setItineraryModalTrek(null);
       } else if (s.infoModalPage) {
         setInfoModalPage(null);
@@ -1127,27 +1145,50 @@ function MainApp() {
         }
 
         if (targetTrekId && targetTrekId !== 'preview' && !isRegisterPage) {
+          const urlKey = `${window.location.search}${window.location.hash}`;
+          if (!tabParam && hash !== '#admin' && !searchParams.has('route') && hash !== '#mapminers') {
+            setCurrentTab('treks');
+          }
+
+          if (closedTrekUrlKeyRef.current === urlKey) {
+            return;
+          }
+
           const cleanTarget = targetTrekId.trim().toLowerCase();
           const cleanNum = targetTrekId.match(/\d+/)?.[0] || '';
+          const findLocalTrekMatch = () =>
+            treks.find((t) => {
+              if (String(t.id || '').toLowerCase() === cleanTarget) return true;
+              if (String(t.hike_number || '').toLowerCase() === cleanTarget) return true;
+              if (cleanNum && (String(t.hike_number) === cleanNum || String(t.id).toLowerCase() === `hike-${cleanNum}`)) return true;
+              if (String(t.name || '').toLowerCase() === cleanTarget) return true;
+              return false;
+            });
 
-          fetchSingleTrek(targetTrekId).then((singleTrek) => {
-            if (singleTrek) {
-              setItineraryModalTrek(singleTrek);
-              setItineraryModalType(isFaqView ? 'faq' : 'itinerary');
-            } else {
-              const localMatch = treks.find((t) => {
-                if (String(t.id || '').toLowerCase() === cleanTarget) return true;
-                if (String(t.hike_number || '').toLowerCase() === cleanTarget) return true;
-                if (cleanNum && (String(t.hike_number) === cleanNum || String(t.id).toLowerCase() === `hike-${cleanNum}`)) return true;
-                if (String(t.name || '').toLowerCase() === cleanTarget) return true;
-                return false;
-              });
-              if (localMatch) {
-                setItineraryModalTrek(localMatch);
+          const immediateMatch = findLocalTrekMatch();
+          if (immediateMatch) {
+            setItineraryModalTrek((prev) => prev || immediateMatch);
+            setItineraryModalType(isFaqView ? 'faq' : 'itinerary');
+          }
+
+          if (handledTrekFetchKeyRef.current !== urlKey) {
+            handledTrekFetchKeyRef.current = urlKey;
+            fetchSingleTrek(targetTrekId).then((singleTrek) => {
+              if (closedTrekUrlKeyRef.current === urlKey) return;
+              if (singleTrek) {
+                setItineraryModalTrek(singleTrek);
                 setItineraryModalType(isFaqView ? 'faq' : 'itinerary');
+              } else {
+                const localMatch = findLocalTrekMatch();
+                if (localMatch) {
+                  setItineraryModalTrek(localMatch);
+                  setItineraryModalType(isFaqView ? 'faq' : 'itinerary');
+                }
               }
-            }
-          });
+            });
+          }
+        } else {
+          handledTrekFetchKeyRef.current = null;
         }
       } catch (e) {
         console.warn('Could not parse shared URL parameters:', e);
@@ -2035,10 +2076,18 @@ function MainApp() {
         {Boolean(itineraryModalTrek) && (
           <ItineraryModal
             isOpen={Boolean(itineraryModalTrek)}
-            onClose={() => setItineraryModalTrek(null)}
+            onClose={() => {
+              try {
+                closedTrekUrlKeyRef.current = `${window.location.search}${window.location.hash}`;
+              } catch {}
+              setItineraryModalTrek(null);
+            }}
             trek={itineraryModalTrek}
             type={itineraryModalType}
             onRegister={(t) => {
+              try {
+                closedTrekUrlKeyRef.current = `${window.location.search}${window.location.hash}`;
+              } catch {}
               setItineraryModalTrek(null);
               setSelectedTrekForRegister(t);
             }}

@@ -17,6 +17,7 @@ export const LOCAL_API_URL = "/api";
 export interface ApiFetchOptions extends RequestInit {
   forceFresh?: boolean;
   cacheTtl?: number; // duration in milliseconds
+  skipAuth?: boolean;
 }
 
 interface CacheItem {
@@ -116,7 +117,7 @@ export async function apiFetch(path: string, options?: ApiFetchOptions): Promise
   // Dynamically attach authenticated user's credentials (Firebase ID token and email)
   const headers = new Headers(options?.headers);
   const skipAuthForMapMinersGet = isMapMinersPath && method === "GET" && !options?.headers;
-  if (!skipAuthForMapMinersGet) {
+  if (!skipAuthForMapMinersGet && !options?.skipAuth) {
     try {
       let userEmail = headers.get("X-Admin-Email") || auth.currentUser?.email;
       if (!userEmail && import.meta.env?.DEV) {
@@ -714,7 +715,10 @@ export async function fetchSingleTrek(idOrHikeNumber: string): Promise<Trek | nu
   if (!idOrHikeNumber) return null;
   try {
     const cleanId = String(idOrHikeNumber).trim();
-    const res = await apiFetch(`treks/${encodeURIComponent(cleanId)}`);
+    const res = await apiFetch(`treks/${encodeURIComponent(cleanId)}`, {
+      forceFresh: true,
+      skipAuth: true,
+    });
     if (!res.ok) return null;
     const json = await res.json();
     const raw = json.trek || json.data;
