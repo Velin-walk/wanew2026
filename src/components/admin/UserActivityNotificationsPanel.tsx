@@ -666,7 +666,19 @@ export const UserActivityNotificationsPanel: React.FC<UserActivityNotificationsP
 
                       {/* Hiker / User */}
                       <td className="py-1.5 px-2.5 align-middle font-medium text-[#1F1F1F] whitespace-nowrap">
-                        {isMapMinersScope ? maskUserName(hikerName) : hikerName}
+                        {isMapMinersScope ? (
+                          maskUserName(hikerName)
+                        ) : (
+                          <div className="leading-tight">
+                            <div>{hikerName}</div>
+                            {(item.details?.Phone || item.actorContact) &&
+                              String(item.details?.Phone || item.actorContact) !== 'N/A' && (
+                                <div className="text-[10px] font-normal text-[#8B8680]">
+                                  {String(item.details?.Phone || item.actorContact)}
+                                </div>
+                              )}
+                          </div>
+                        )}
                       </td>
 
                       {/* Trek / Trail */}

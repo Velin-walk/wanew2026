@@ -1461,27 +1461,43 @@ function MainApp() {
     };
 
     let primaryId = `reg-${Date.now()}`;
-    let isCloudflareDown = false;
 
-    try {
+    const postRegistration = async (payload: Record<string, any>) => {
       const res = await apiFetch('/registrations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(primaryPayload),
+        body: JSON.stringify(payload),
       });
-
       if (!res.ok) {
-        throw new Error('Cloudflare primary registration rejected');
+        const errBody = await res.json().catch(() => null);
+        throw new Error(errBody?.error || errBody?.message || `Registration rejected (${res.status})`);
       }
-      const data = await res.json();
-      if (data.id) {
-        primaryId = String(data.id);
+      return res.json();
+    };
+
+    let primaryData: any;
+    try {
+      primaryData = await postRegistration(primaryPayload);
+    } catch (firstErr) {
+      console.warn('[Registration Engine] Primary registration attempt 1 failed, retrying...', firstErr);
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      try {
+        primaryData = await postRegistration(primaryPayload);
+      } catch (retryErr: any) {
+        console.error('[Registration Engine] Cloudflare registration failed after retry:', retryErr);
+        throw new Error(
+          retryErr?.message && !String(retryErr.message).includes('rejected')
+            ? retryErr.message
+            : 'Unable to save registration to server. Please check your connection and try again.'
+        );
       }
-    } catch (err) {
-      console.warn('[Registration Engine] Cloudflare registration error:', err);
     }
 
-    // Submit team members separately to D1 / Firestore
+    if (primaryData?.id) {
+      primaryId = String(primaryData.id);
+    }
+
+    // Submit team members separately to D1
     if (formData.team_members && formData.team_members.length > 0) {
       for (const tm of formData.team_members) {
         if (tm.full_name) {
@@ -1522,27 +1538,14 @@ function MainApp() {
             assistant_guides: resolvedAssistantGuides
           };
 
-          let companionId = `reg-companion-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-          let isCompCloudflareDown = isCloudflareDown;
-
-          if (!isCloudflareDown) {
-            try {
-              const compRes = await apiFetch('/registrations', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(companionPayload)
-              });
-              if (compRes.ok) {
-                const compData = await compRes.json().catch(() => ({}));
-                if (compData.id) {
-                  companionId = String(compData.id);
-                }
-              } else {
-                isCompCloudflareDown = true;
-              }
-            } catch (cErr) {
-              console.warn('Companion registration error:', cErr);
-            }
+          try {
+            await apiFetch('/registrations', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(companionPayload)
+            });
+          } catch (cErr) {
+            console.warn('Companion registration error:', cErr);
           }
         }
       }
@@ -1652,10 +1655,7 @@ function MainApp() {
       },
     });
 
-    const toastMsg = isCloudflareDown
-      ? `Booking recorded for ${trek.name}! (Backup mode)`
-      : `Registered for ${trek.name}! See you on the trail!`;
-    showToast(toastMsg, 'success');
+    showToast(`Registered for ${trek.name}! See you on the trail!`, 'success');
     // Background refresh
     refreshData({ force: true });
   };
