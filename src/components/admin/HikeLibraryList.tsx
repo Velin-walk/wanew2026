@@ -30,10 +30,11 @@ import {
   ArrowUpDown,
   ChevronDown,
   ChevronUp,
+  Lock,
 } from 'lucide-react';
 import { ShareHikeModal } from './ShareHikeModal';
 import { apiFetch } from '../../services/api';
-import { parseEventDate } from '../../adminUtils';
+import { parseEventDate, isHikeCompleted } from '../../adminUtils';
 
 interface HikeLibraryListProps {
   hikes: SavedHikeRecord[];
@@ -41,7 +42,7 @@ interface HikeLibraryListProps {
   onSelectEdit: (hike: SavedHikeRecord) => void;
   onSelectPreview: (hike: SavedHikeRecord) => void;
   onCreateNew: () => void;
-  onCloneHike: (hikeId: string) => void;
+  onCloneHike: (hikeId: string, openInEditor?: boolean) => void;
   onDeleteHike: (hikeId: string) => void;
   onToggleStatus: (hikeId: string, newStatus: 'draft' | 'published' | 'archived') => void;
   onRefresh?: () => void;
@@ -197,6 +198,24 @@ export const HikeLibraryList: React.FC<HikeLibraryListProps> = ({
     onCloneHike(hike.id);
     showToast(`Cloned "${hike.title}" as a new draft!`);
   };
+
+  const handleCloneAndEdit = (hike: SavedHikeRecord) => {
+    onCloneHike(hike.id, true);
+    showToast(`Created duplicate draft from "${hike.title}"`);
+  };
+
+  const activeSharingHike = useMemo(() => {
+    if (!sharingHike) return null;
+    return (
+      hikes.find((h) => h.id === sharingHike.id) ||
+      hikes.find(
+        (h) =>
+          h.title === sharingHike.title &&
+          h.createdAt === sharingHike.createdAt
+      ) ||
+      sharingHike
+    );
+  }, [sharingHike, hikes]);
 
   const handleDelete = (hike: SavedHikeRecord) => {
     setDeletingHike(hike);
@@ -484,6 +503,7 @@ export const HikeLibraryList: React.FC<HikeLibraryListProps> = ({
                       : null;
 
                   const coverImg = resolveHikeCoverUrl(hike);
+                  const completed = isHikeCompleted(hike);
 
                   return (
                     <tr key={`${hike.id}-${index}`} className={`${index % 2 === 0 ? 'bg-white' : 'bg-[#FAF8F5]'} hover:bg-[#FF6600]/15 transition-colors cursor-pointer`}>
@@ -559,45 +579,77 @@ export const HikeLibraryList: React.FC<HikeLibraryListProps> = ({
 
                       {/* Status Toggle */}
                       <td className="py-3 px-3 align-middle whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onToggleStatus(
-                              hike.id,
-                              hike.status === 'published' ? 'draft' : 'published'
-                            )
-                          }
-                          title="Click to toggle status"
-                          className={`text-[10px] font-black px-2.5 py-1 rounded-full cursor-pointer transition-all ${
-                            hike.status === 'published'
-                              ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200 border border-emerald-300'
-                              : 'bg-amber-100 text-amber-800 hover:bg-amber-200 border border-amber-300'
-                          }`}
-                        >
-                          {hike.status === 'published' ? '● Published' : '● Draft'}
-                        </button>
+                        {completed ? (
+                          <span
+                            title="Completed hike status is locked"
+                            className="inline-block text-[10px] font-black px-2.5 py-1 rounded-full bg-stone-100 text-stone-700 border border-stone-300 cursor-default"
+                          >
+                            ● Completed
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onToggleStatus(
+                                hike.id,
+                                hike.status === 'published' ? 'draft' : 'published'
+                              )
+                            }
+                            title="Click to toggle status"
+                            className={`text-[10px] font-black px-2.5 py-1 rounded-full cursor-pointer transition-all ${
+                              hike.status === 'published'
+                                ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200 border border-emerald-300'
+                                : 'bg-amber-100 text-amber-800 hover:bg-amber-200 border border-amber-300'
+                            }`}
+                          >
+                            {hike.status === 'published' ? '● Published' : '● Draft'}
+                          </button>
+                        )}
                       </td>
 
                       {/* Actions */}
                       <td className="py-3 px-4 align-middle text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1">
-                          <button
-                            type="button"
-                            onClick={() => onSelectEdit(hike)}
-                            className="p-1.5 bg-[#FAF8F5] hover:bg-[#E08828] hover:text-white text-[#1F1F1F] border border-[#E5E1DB] rounded-xl transition-all cursor-pointer"
-                            title="Edit itinerary"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
+                          {completed ? (
+                            <button
+                              type="button"
+                              disabled
+                              className="p-1.5 bg-stone-100 text-stone-400 border border-stone-200 rounded-xl cursor-not-allowed"
+                              title="Completed hike cannot be edited directly. Create a duplicate copy to edit."
+                            >
+                              <Lock className="w-3.5 h-3.5" />
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => onSelectEdit(hike)}
+                              className="p-1.5 bg-[#FAF8F5] hover:bg-[#E08828] hover:text-white text-[#1F1F1F] border border-[#E5E1DB] rounded-xl transition-all cursor-pointer"
+                              title="Edit itinerary"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
 
-                          <button
-                            type="button"
-                            onClick={() => handleClone(hike)}
-                            className="p-1.5 bg-[#FAF8F5] hover:bg-purple-50 hover:text-purple-700 hover:border-purple-300 text-[#5A5551] border border-[#E5E1DB] rounded-xl transition-all cursor-pointer"
-                            title="Duplicate itinerary"
-                          >
-                            <Copy className="w-3.5 h-3.5" />
-                          </button>
+                          {completed ? (
+                            <button
+                              type="button"
+                              onClick={() => handleCloneAndEdit(hike)}
+                              className="px-2 py-1.5 bg-purple-50 hover:bg-purple-600 hover:text-white text-purple-700 border border-purple-200 rounded-xl transition-all cursor-pointer inline-flex items-center gap-1 text-[10px] font-bold"
+                              title="Create a duplicate draft copy to edit"
+                            >
+                              <Copy className="w-3.5 h-3.5" />
+                              <span>Duplicate</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleClone(hike)}
+                              className="p-1.5 bg-[#FAF8F5] hover:bg-purple-50 hover:text-purple-700 hover:border-purple-300 text-[#5A5551] border border-[#E5E1DB] rounded-xl transition-all cursor-pointer"
+                              title="Duplicate itinerary"
+                            >
+                              <Copy className="w-3.5 h-3.5" />
+                            </button>
+                          )}
 
                           <button
                             type="button"
@@ -672,6 +724,7 @@ export const HikeLibraryList: React.FC<HikeLibraryListProps> = ({
                 : null;
 
             const coverImg = resolveHikeCoverUrl(hike);
+            const completed = isHikeCompleted(hike);
 
             return (
               <div
@@ -705,24 +758,33 @@ export const HikeLibraryList: React.FC<HikeLibraryListProps> = ({
                       </span>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onToggleStatus(
-                          hike.id,
-                          hike.status === 'published' ? 'draft' : 'published'
-                        );
-                      }}
-                      title="Click to toggle status"
-                      className={`text-[10px] font-black px-2.5 py-1 rounded-full cursor-pointer transition-all backdrop-blur-md shadow-xs ${
-                        hike.status === 'published'
-                          ? 'bg-emerald-500/90 hover:bg-emerald-500 text-white border border-emerald-300/40'
-                          : 'bg-amber-500/90 hover:bg-amber-500 text-white border border-amber-300/40'
-                      }`}
-                    >
-                      {hike.status === 'published' ? '● Published' : '● Draft'}
-                    </button>
+                    {completed ? (
+                      <span
+                        title="Completed hike status is locked"
+                        className="text-[10px] font-black px-2.5 py-1 rounded-full backdrop-blur-md shadow-xs bg-stone-800/85 text-white border border-white/25 cursor-default"
+                      >
+                        ● Completed
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onToggleStatus(
+                            hike.id,
+                            hike.status === 'published' ? 'draft' : 'published'
+                          );
+                        }}
+                        title="Click to toggle status"
+                        className={`text-[10px] font-black px-2.5 py-1 rounded-full cursor-pointer transition-all backdrop-blur-md shadow-xs ${
+                          hike.status === 'published'
+                            ? 'bg-emerald-500/90 hover:bg-emerald-500 text-white border border-emerald-300/40'
+                            : 'bg-amber-500/90 hover:bg-amber-500 text-white border border-amber-300/40'
+                        }`}
+                      >
+                        {hike.status === 'published' ? '● Published' : '● Draft'}
+                      </button>
+                    )}
                   </div>
 
                   {/* Price Tag Floating on Bottom Right of Banner */}
@@ -792,27 +854,53 @@ export const HikeLibraryList: React.FC<HikeLibraryListProps> = ({
                   <div className="pt-4 mt-4 border-t border-[#F0EBE5] flex items-center justify-between gap-1.5">
                     <div className="flex items-center gap-1.5">
                       {/* Edit Button */}
-                      <button
-                        id={`btn-edit-${hike.id}`}
-                        type="button"
-                        onClick={() => onSelectEdit(hike)}
-                        className="flex items-center gap-1 px-3 py-1.5 bg-[#FAF8F5] hover:bg-[#E08828] hover:text-white text-[#1F1F1F] border border-[#E5E1DB] rounded-xl text-xs font-bold transition-all cursor-pointer"
-                        title="Edit this itinerary"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                        <span>Edit</span>
-                      </button>
+                      {completed ? (
+                        <button
+                          id={`btn-edit-${hike.id}`}
+                          type="button"
+                          disabled
+                          className="flex items-center gap-1 px-3 py-1.5 bg-stone-100 text-stone-400 border border-stone-200 rounded-xl text-xs font-bold cursor-not-allowed"
+                          title="Completed hike cannot be edited directly. Create a duplicate copy to edit."
+                        >
+                          <Lock className="w-3.5 h-3.5" />
+                          <span>Locked</span>
+                        </button>
+                      ) : (
+                        <button
+                          id={`btn-edit-${hike.id}`}
+                          type="button"
+                          onClick={() => onSelectEdit(hike)}
+                          className="flex items-center gap-1 px-3 py-1.5 bg-[#FAF8F5] hover:bg-[#E08828] hover:text-white text-[#1F1F1F] border border-[#E5E1DB] rounded-xl text-xs font-bold transition-all cursor-pointer"
+                          title="Edit this itinerary"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>Edit</span>
+                        </button>
+                      )}
 
                       {/* Duplicate / Clone Button */}
-                      <button
-                        id={`btn-clone-${hike.id}`}
-                        type="button"
-                        onClick={() => handleClone(hike)}
-                        className="p-1.5 bg-[#FAF8F5] hover:bg-purple-50 hover:text-purple-700 hover:border-purple-300 text-[#5A5551] border border-[#E5E1DB] rounded-xl transition-all cursor-pointer"
-                        title="Duplicate / Copy as new hike"
-                      >
-                        <Copy className="w-3.5 h-3.5" />
-                      </button>
+                      {completed ? (
+                        <button
+                          id={`btn-clone-${hike.id}`}
+                          type="button"
+                          onClick={() => handleCloneAndEdit(hike)}
+                          className="flex items-center gap-1 px-2.5 py-1.5 bg-purple-50 hover:bg-purple-600 hover:text-white text-purple-700 border border-purple-200 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                          title="Create a duplicate draft copy to edit"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>Duplicate</span>
+                        </button>
+                      ) : (
+                        <button
+                          id={`btn-clone-${hike.id}`}
+                          type="button"
+                          onClick={() => handleClone(hike)}
+                          className="p-1.5 bg-[#FAF8F5] hover:bg-purple-50 hover:text-purple-700 hover:border-purple-300 text-[#5A5551] border border-[#E5E1DB] rounded-xl transition-all cursor-pointer"
+                          title="Duplicate / Copy as new hike"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                        </button>
+                      )}
 
                       {/* Preview Button */}
                       <button
@@ -857,16 +945,20 @@ export const HikeLibraryList: React.FC<HikeLibraryListProps> = ({
       )}
 
       {/* Share Modal */}
-      {sharingHike && (
+      {activeSharingHike && (
         <ShareHikeModal
-          hike={sharingHike}
+          hike={activeSharingHike}
           onClose={() => setSharingHike(null)}
-          onStatusChange={(newStatus) => {
-            onToggleStatus(sharingHike.id, newStatus);
-            setSharingHike({ ...sharingHike, status: newStatus });
-          }}
+          onStatusChange={
+            isHikeCompleted(activeSharingHike)
+              ? undefined
+              : (newStatus) => {
+                  onToggleStatus(activeSharingHike.id, newStatus);
+                  setSharingHike({ ...activeSharingHike, status: newStatus });
+                }
+          }
           onPreview={() => {
-            const h = sharingHike;
+            const h = activeSharingHike;
             setSharingHike(null);
             onSelectPreview(h);
           }}

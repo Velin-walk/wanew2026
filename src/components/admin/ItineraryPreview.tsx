@@ -29,6 +29,7 @@ import {
 interface ItineraryPreviewProps {
   data: TrekItineraryData;
   onBackToEdit: () => void;
+  backLabel?: string;
   onPublishTemplate?: () => void;
   onShare?: () => void;
 }
@@ -36,6 +37,7 @@ interface ItineraryPreviewProps {
 export const ItineraryPreview: React.FC<ItineraryPreviewProps> = ({
   data: rawData,
   onBackToEdit,
+  backLabel = 'Back to Editor',
   onPublishTemplate,
   onShare,
 }) => {
@@ -560,7 +562,7 @@ export const ItineraryPreview: React.FC<ItineraryPreviewProps> = ({
             className="flex items-center gap-1.5 px-3.5 py-1.5 bg-[#F4EFEA] hover:bg-[#EBE5DE] text-[#1F1F1F] rounded-xl text-xs font-bold transition-all cursor-pointer active:scale-95"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to Editor</span>
+            <span>{backLabel}</span>
           </button>
 
           <div className="flex items-center gap-2">

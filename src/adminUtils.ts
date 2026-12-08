@@ -6,6 +6,7 @@ import {
   getCachedHighEntropyModel,
   initDeviceModelDetection,
 } from './services/deviceLockService';
+import { HISTORICAL_TREKS } from './data/historicalTreks';
 
 if (typeof window !== 'undefined') {
   void initDeviceModelDetection();
@@ -424,6 +425,130 @@ export const parseEventDate = (dateStr?: string): Date | null => {
 };
 
 export const parseTrekDate = parseEventDate;
+
+/**
+ * Parses the end date of a date range string (e.g. "Wed 14 Oct – Sun 18 Oct 2026 (5 Days)"),
+ * falling back to parseEventDate for single-date strings.
+ */
+export const parseEventEndDate = (dateStr?: string): Date | null => {
+  if (!dateStr) return null;
+  const trimmed = dateStr.trim();
+  if (!trimmed || trimmed.toLowerCase() === 'tbd' || trimmed.toLowerCase() === 'flexible') return null;
+
+  try {
+    const cleanRange = trimmed.replace(/\(.*?\)/g, '').trim();
+    const yearMatch = trimmed.match(/\b(20\d\d)\b/);
+    const year = yearMatch ? yearMatch[1] : '';
+
+    // Split only on en-dash / em-dash / spaced hyphen / "to", or letter-containing range hyphens
+    const hasExplicitRangeSep = /[–—]|\s+-\s+|\s+to\s+/i.test(cleanRange);
+    const hasAlphaRangeHyphen = /[a-zA-Z]/.test(cleanRange) && cleanRange.includes('-');
+    if (hasExplicitRangeSep || hasAlphaRangeHyphen) {
+      const parts = cleanRange.split(/[–—]|\s+-\s+|\s+to\s+|-/i);
+      if (parts.length > 1) {
+        const lastPart = parts[parts.length - 1]
+          .replace(/^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+/i, '')
+          .trim();
+        if (lastPart) {
+          const parsedDirect = parseEventDate(lastPart);
+          if (parsedDirect) return parsedDirect;
+          if (year && !lastPart.includes(year)) {
+            const withYear = new Date(`${lastPart} ${year}`);
+            if (!isNaN(withYear.getTime())) return withYear;
+          }
+        }
+      }
+    }
+  } catch {}
+
+  return parseEventDate(trimmed);
+};
+
+export const extractNumericHikeNumber = (val?: string | number | null): number | null => {
+  if (val === undefined || val === null) return null;
+  const trimmed = String(val).trim();
+  if (!trimmed) return null;
+  const lower = trimmed.toLowerCase();
+  if (
+    lower === 'tbd' ||
+    lower === 'tba' ||
+    lower === 'n/a' ||
+    lower === 'private' ||
+    lower === 'none' ||
+    lower === 'draft' ||
+    lower === 'preview'
+  ) {
+    return null;
+  }
+  const match = trimmed.match(/\d+/);
+  if (!match) return null;
+  const num = parseInt(match[0], 10);
+  return Number.isFinite(num) && num > 0 ? num : null;
+};
+
+export const hasValidHikeNumber = (val?: string | number | null): boolean => {
+  return extractNumericHikeNumber(val) !== null;
+};
+
+export const computeNextHikeNumber = (
+  hikes: Array<{
+    hikeNumber?: string;
+    hike_number?: string;
+    data?: { hikeNumber?: string; hike_number?: string };
+  }> = [],
+  extraNumbers: Array<string | number | null | undefined> = []
+): string => {
+  let maxNum = 0;
+
+  for (const h of HISTORICAL_TREKS) {
+    const n = extractNumericHikeNumber(h.hike_number);
+    if (n !== null && n > maxNum) maxNum = n;
+  }
+
+  for (const h of hikes) {
+    if (!h) continue;
+    const candidates = [h.hikeNumber, h.hike_number, h.data?.hikeNumber, h.data?.hike_number];
+    for (const c of candidates) {
+      const n = extractNumericHikeNumber(c);
+      if (n !== null && n > maxNum) maxNum = n;
+    }
+  }
+
+  for (const raw of extraNumbers) {
+    const n = extractNumericHikeNumber(raw);
+    if (n !== null && n > maxNum) maxNum = n;
+  }
+
+  return String(maxNum + 1);
+};
+
+/**
+ * A hike is complete (event declared past) when it is not a draft and either
+ * its execution_status is 'Completed' or its event date is strictly before today.
+ */
+export const isHikeCompleted = (hike?: { status?: string; data?: any } | null): boolean => {
+  if (!hike) return false;
+  const status = String(hike.status || hike.data?.status || '').toLowerCase().trim();
+  if (status === 'draft') return false;
+
+  const execStatus = String(hike.data?.execution_status || '').toLowerCase().trim();
+  if (execStatus === 'completed') return true;
+
+  const rawDate =
+    hike.data?.hikeDate ||
+    hike.data?.date ||
+    hike.data?.schedule?.eventDate ||
+    '';
+  const endDate = parseEventEndDate(rawDate);
+  if (!endDate) return false;
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const endDay = new Date(endDate);
+  endDay.setHours(0, 0, 0, 0);
+
+  return endDay.getTime() < today.getTime();
+};
 
 export const getGenderCategory = (gender?: string | null): 'female' | 'male' | 'other' => {
   const g = String(gender || '').toLowerCase().trim();

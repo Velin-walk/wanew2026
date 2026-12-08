@@ -85,7 +85,14 @@ import {
 import { Trek } from '../../types';
 import { collection, query, orderBy, limit, onSnapshot } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
-import { isFullAdminEmail, isCoordinatorEmail, getAdminDeviceMetadata } from '../../adminUtils';
+import {
+  isFullAdminEmail,
+  isCoordinatorEmail,
+  getAdminDeviceMetadata,
+  hasValidHikeNumber,
+  computeNextHikeNumber,
+  isHikeCompleted,
+} from '../../adminUtils';
 // Firestore methods removed as app now uses Cloudflare D1 for storage
 
 interface AdminDashboardProps {
@@ -1700,7 +1707,27 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
     setActiveTab('editor');
   };
 
-  const handleCloneHike = async (hikeId: string) => {
+  const allocateNextHikeNumber = async (): Promise<string> => {
+    const extraNums: Array<string | number> = [];
+    if (Array.isArray(leaderboardData?.growthCurve)) {
+      leaderboardData.growthCurve.forEach((pt: any) => {
+        if (pt?.event_no) extraNums.push(pt.event_no);
+        if (pt?.hike_number) extraNums.push(pt.hike_number);
+      });
+    }
+    let serverHikes: any[] = [];
+    try {
+      const res = await apiFetch('admin/itineraries', { forceFresh: true });
+      if (res.ok) {
+        const json = await res.json();
+        const items = Array.isArray(json) ? json : json?.data;
+        if (Array.isArray(items)) serverHikes = items;
+      }
+    } catch (_) {}
+    return computeNextHikeNumber([...hikes, ...serverHikes], extraNums);
+  };
+
+  const handleCloneHike = async (hikeId: string, openInEditor = false) => {
     try {
       const source = hikes.find((h) => h.id === hikeId);
       if (!source) return;
@@ -1762,6 +1789,11 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
       const deduped = deduplicateHikesList([cloned, ...hikes]);
       setHikes(deduped);
       safeSaveItinerariesCache(deduped);
+      if (openInEditor) {
+        setEditingHike(cloned);
+        setEditorViewMode('edit');
+        setActiveTab('editor');
+      }
       window.dispatchEvent(new CustomEvent('wnw-treks-updated'));
     } catch (e) {
       console.error('Error cloning hike:', e);
@@ -1817,58 +1849,154 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
     hikeId: string,
     newStatus: 'draft' | 'published' | 'archived'
   ) => {
+    const target = hikes.find(
+      (h) => h.id === hikeId || (h.hikeNumber && h.hikeNumber !== 'TBD' && h.hikeNumber === hikeId)
+    );
+    if (!target || isHikeCompleted(target)) {
+      return;
+    }
+
     clearApiCache();
-    let updatedTarget: SavedHikeRecord | null = null;
     const activeDevice = getAdminDeviceMetadata();
+    const existingNum = (target.hikeNumber || target.data?.hikeNumber || '').trim();
+    const needsAllocation = newStatus === 'published' && !hasValidHikeNumber(existingNum);
+    const allocatedNum = needsAllocation ? await allocateNextHikeNumber() : existingNum;
+    const finalHikeNum = hasValidHikeNumber(allocatedNum) ? allocatedNum : (existingNum || 'TBD');
+
+    let finalId = target.id;
+    const previousTempId =
+      target.id &&
+      (target.id.startsWith('hike-copy-') ||
+        target.id.startsWith('hike-clone-') ||
+        target.id.startsWith('hike-draft-') ||
+        target.id === 'TBD')
+        ? target.id
+        : null;
+    if (needsAllocation && hasValidHikeNumber(finalHikeNum) && (!finalId || previousTempId)) {
+      finalId = `hike-${finalHikeNum}`;
+    }
+
+    let updatedTarget: SavedHikeRecord | null = null;
     const next = hikes.map((h) => {
-      const isTarget = h.id === hikeId || (h.hikeNumber && h.hikeNumber !== 'TBD' && h.hikeNumber === hikeId);
+      const isTarget = h.id === target.id;
       if (!isTarget) return h;
       const updated: SavedHikeRecord = {
         ...h,
+        id: finalId,
+        hikeNumber: finalHikeNum,
         status: newStatus,
-        data: h.data ? { ...h.data, status: newStatus } : h.data,
+        data: h.data
+          ? {
+              ...h.data,
+              hikeNumber: hasValidHikeNumber(finalHikeNum) ? finalHikeNum : (h.data.hikeNumber || ''),
+              status: newStatus,
+            }
+          : h.data,
         updatedAt: new Date().toISOString(),
       };
       updatedTarget = updated;
       return updated;
     });
-    setHikes(next);
-    safeSaveItinerariesCache(next);
+    const dedupedNext = deduplicateHikesList(next);
+    setHikes(dedupedNext);
+    safeSaveItinerariesCache(dedupedNext);
 
     try {
-      const res = await apiFetch(`admin/itineraries/${encodeURIComponent(hikeId)}/status`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          status: newStatus,
-          device_name: activeDevice.device_name,
-          device_id: activeDevice.device_id,
-          user_agent: activeDevice.user_agent,
-        }),
-        forceFresh: true,
-      });
-      // If hike wasn't in D1 yet (e.g. 404 on a template hike), upsert the full record
-      if (!res.ok && updatedTarget) {
+      if (needsAllocation && updatedTarget) {
         const rec = updatedTarget as SavedHikeRecord;
-        await apiFetch(`admin/itineraries/${encodeURIComponent(rec.id)}`, {
-          method: 'PUT',
+        const d = rec.data || ({} as any);
+        const priceTiers = d.priceTiers || [];
+        const minPrice = priceTiers.length > 0 ? Math.min(...priceTiers.map((t: any) => Number(t.price) || 0)) : 0;
+        const maxPrice = priceTiers.length > 0 ? Math.max(...priceTiers.map((t: any) => Number(t.price) || 0)) : 0;
+        const upsertRes = await apiFetch('treks', {
+          method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             id: rec.id,
-            hike_number: rec.hikeNumber || 'TBD',
-            title: rec.title,
-            category: rec.category,
-            status: newStatus,
-            hike_date: rec.data?.hikeDate,
-            max_capacity: rec.data?.maxCapacity,
-            team_leader: rec.data?.teamLeader,
+            hike_number: finalHikeNum,
+            hikeNumber: finalHikeNum,
+            title: rec.title || 'Walk Nepal Walk Hike',
+            category: rec.category || 'Overnight Bus Hikes',
+            status: 'published',
+            cover_image_url: d.coverImageUrl || '',
+            hike_date: d.hikeDate || '',
+            min_price: minPrice,
+            max_price: maxPrice,
+            currency: d.currency || 'NPR',
+            meeting_point: d.overview?.meetingPoint || '',
+            meeting_time: d.overview?.meetingTime || '',
+            expected_duration: d.overview?.expectedDuration || '',
+            days: d.overview?.days || '',
+            difficulty: d.overview?.difficulty || 'Moderate',
+            approx_distance: d.overview?.approxDistance || '',
+            elevation_range: d.overview?.elevationRange || '',
+            max_capacity: Number(d.maxCapacity) || 25,
+            team_leader: d.teamLeader || 'Walk Nepal Walk Guide',
             device_name: activeDevice.device_name,
             device_id: activeDevice.device_id,
             user_agent: activeDevice.user_agent,
-            data: rec.data,
+            data: {
+              ...d,
+              hikeNumber: finalHikeNum,
+              status: 'published',
+              device_name: activeDevice.device_name,
+              device_id: activeDevice.device_id,
+              user_agent: activeDevice.user_agent,
+            },
+            author_email: rec.authorEmail || currentUserEmail || 'walknepalwalk@gmail.com',
           }),
           forceFresh: true,
         });
+        if (upsertRes.ok) {
+          setServerHikeIds((prev) => Array.from(new Set([...prev, rec.id])));
+          if (previousTempId && previousTempId !== rec.id) {
+            await apiFetch(`admin/itineraries/${encodeURIComponent(previousTempId)}`, {
+              method: 'DELETE',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                device_name: activeDevice.device_name,
+                device_id: activeDevice.device_id,
+                user_agent: activeDevice.user_agent,
+              }),
+              forceFresh: true,
+            }).catch(() => {});
+          }
+        }
+      } else {
+        const res = await apiFetch(`admin/itineraries/${encodeURIComponent(hikeId)}/status`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            status: newStatus,
+            device_name: activeDevice.device_name,
+            device_id: activeDevice.device_id,
+            user_agent: activeDevice.user_agent,
+          }),
+          forceFresh: true,
+        });
+        // If hike wasn't in D1 yet (e.g. 404 on a template hike), upsert the full record
+        if (!res.ok && updatedTarget) {
+          const rec = updatedTarget as SavedHikeRecord;
+          await apiFetch(`admin/itineraries/${encodeURIComponent(rec.id)}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              id: rec.id,
+              hike_number: rec.hikeNumber || 'TBD',
+              title: rec.title,
+              category: rec.category,
+              status: newStatus,
+              hike_date: rec.data?.hikeDate,
+              max_capacity: rec.data?.maxCapacity,
+              team_leader: rec.data?.teamLeader,
+              device_name: activeDevice.device_name,
+              device_id: activeDevice.device_id,
+              user_agent: activeDevice.user_agent,
+              data: rec.data,
+            }),
+            forceFresh: true,
+          });
+        }
       }
     } catch (e) {
       console.warn('Network status update error:', e);
@@ -1890,11 +2018,11 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
     } catch (_) {}
     setServerHikeIds((prev) => Array.from(new Set([...prev, savedRecord.id])));
     const savedNum = (savedRecord.hikeNumber || savedRecord.data?.hikeNumber || '').trim();
-    const savedDate = (savedRecord.data?.hikeDate || '').trim().toLowerCase();
 
     // Filter out previous temporary clone/draft records that match this hike or were upgraded
     const filteredHikes = hikes.filter((h) => {
       if (h.id === savedRecord.id) return false;
+      if (editingHike?.id && h.id === editingHike.id) return false;
       const hNum = (h.hikeNumber || h.data?.hikeNumber || '').trim();
       if (savedNum && savedNum !== 'TBD' && hNum === savedNum) return false;
       return true;
@@ -2448,6 +2576,8 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
             key={`${editingHike?.id || 'new'}-${editorViewMode}`}
             initialRecord={editingHike}
             initialViewMode={editorViewMode}
+            existingHikes={hikes}
+            onAllocateHikeNumber={allocateNextHikeNumber}
             onBackToList={() => setActiveTab('library')}
             onSaveRecord={handleSaveRecord}
             onCloneHike={handleCloneHike}

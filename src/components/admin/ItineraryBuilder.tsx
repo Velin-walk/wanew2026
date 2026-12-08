@@ -17,7 +17,12 @@ import { ItineraryPreview } from './ItineraryPreview';
 import { ShareHikeModal } from './ShareHikeModal';
 import { ImageCropperModal } from './ImageCropperModal';
 import { apiFetch, clearApiCache, uploadImageToR2WithProgress } from '../../services/api';
-import { getAdminDeviceMetadata } from '../../adminUtils';
+import {
+  getAdminDeviceMetadata,
+  hasValidHikeNumber,
+  computeNextHikeNumber,
+  isHikeCompleted,
+} from '../../adminUtils';
 import { db } from '../../lib/firebase';
 // Firestore methods removed as app now uses Cloudflare D1 for storage
 import {
@@ -52,20 +57,25 @@ import {
   Link as LinkIcon,
   Moon,
   ArrowUp,
-  ArrowDown
+  ArrowDown,
+  Lock
 } from 'lucide-react';
 
 interface ItineraryBuilderProps {
   initialRecord?: SavedHikeRecord | null;
   initialViewMode?: 'edit' | 'preview';
+  existingHikes?: SavedHikeRecord[];
+  onAllocateHikeNumber?: () => Promise<string>;
   onBackToList?: () => void;
   onSaveRecord?: (record: SavedHikeRecord) => void;
-  onCloneHike?: (hikeId: string) => void;
+  onCloneHike?: (hikeId: string, openInEditor?: boolean) => void;
 }
 
 export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
   initialRecord,
   initialViewMode = 'edit',
+  existingHikes = [],
+  onAllocateHikeNumber,
   onBackToList,
   onSaveRecord,
   onCloneHike,
@@ -92,6 +102,7 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
     initialRecord?.status || 'draft'
   );
   const [recordId, setRecordId] = useState<string | undefined>(initialRecord?.id);
+  const isCompletedLocked = Boolean(initialRecord && isHikeCompleted(initialRecord));
 
   const [viewMode, setViewMode] = useState<'edit' | 'preview'>(initialViewMode);
   const [saveStatus, setSaveStatus] = useState<string | null>(null);
@@ -277,6 +288,7 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
 
   // Section 4: Cost Includes text change handler
   const handleIncludesTextChange = (text: string) => {
+    if (isCompletedLocked) return;
     setIncludesInputText(text);
     const cleaned = text
       .split('\n')
@@ -287,6 +299,7 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
 
   // Section 5: Cost Excludes text change handler
   const handleExcludesTextChange = (text: string) => {
+    if (isCompletedLocked) return;
     setExcludesInputText(text);
     const cleaned = text
       .split('\n')
@@ -297,6 +310,7 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
 
   // Section 7: Day schedule text change handler
   const handleDayScheduleTextChange = (dayId: string, text: string) => {
+    if (isCompletedLocked) return;
     setDayScheduleTexts((prev) => ({ ...prev, [dayId]: text }));
     const parsed = parseScheduleLines(text, dayId);
     updateData((prev) => ({
@@ -370,6 +384,7 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
 
   // Auto-save draft changes to localStorage
   const updateData = (updater: (prev: TrekItineraryData) => TrekItineraryData) => {
+    if (isCompletedLocked) return;
     setFormData((prev) => {
       const next = updater(prev);
       try {
@@ -628,6 +643,7 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
   };
 
   const handleResetToExample = () => {
+    if (isCompletedLocked) return;
     setIsResetConfirmOpen(true);
   };
 
@@ -647,11 +663,38 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
   };
 
   const handleSaveToServer = async (targetStatus?: 'draft' | 'published' | 'archived') => {
+    if (isCompletedLocked) {
+      setSaveStatus('Completed hikes cannot be edited. Create a duplicate copy to edit.');
+      setTimeout(() => setSaveStatus(null), 5000);
+      return;
+    }
     setIsSaving(true);
     const statusToSave = targetStatus || currentStatus;
+
+    // Hike number policy: keep valid numbers static; auto-allocate only when publishing without a number; never allocate for drafts.
+    const existingCleanNum = String(formData.hikeNumber || initialRecord?.hikeNumber || '').trim();
+    let resolvedHikeNumber = hasValidHikeNumber(existingCleanNum) ? existingCleanNum : '';
+    if (!resolvedHikeNumber && statusToSave === 'published') {
+      if (onAllocateHikeNumber) {
+        resolvedHikeNumber = await onAllocateHikeNumber();
+      } else {
+        let serverHikes: any[] = [];
+        try {
+          const listRes = await apiFetch('admin/itineraries', { forceFresh: true });
+          if (listRes.ok) {
+            const listJson = await listRes.json();
+            const listItems = Array.isArray(listJson) ? listJson : listJson?.data;
+            if (Array.isArray(listItems)) serverHikes = listItems;
+          }
+        } catch (_) {}
+        resolvedHikeNumber = computeNextHikeNumber([...existingHikes, ...serverHikes]);
+      }
+    }
+
     const updatedFormData = {
       ...(initialRecord?.data || {}),
       ...formData,
+      hikeNumber: resolvedHikeNumber,
       maxCapacity: Number(formData.maxCapacity) || 25,
       teamLeader: formData.teamLeader || 'Walk Nepal Walk Guide',
       status: statusToSave,
@@ -665,6 +708,28 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
       localStorage.setItem('wnw_itinerary_template_draft', JSON.stringify(sanitizedDraft));
     } catch (_) {}
 
+    const cleanHikeNum = resolvedHikeNumber.trim();
+    let trekFinalId = recordId;
+    const isTempId = (id?: string) =>
+      Boolean(
+        id &&
+          (id.startsWith('hike-copy-') ||
+            id.startsWith('hike-clone-') ||
+            id.startsWith('hike-draft-') ||
+            id === 'TBD' ||
+            /^hike-\d{10,}$/.test(id))
+      );
+    const previousTempId = isTempId(recordId) ? recordId! : null;
+
+    // When publishing an unnumbered clone/draft with a newly allocated Hike Number (e.g. 291), upgrade ID to hike-291
+    if (hasValidHikeNumber(cleanHikeNum)) {
+      if (!trekFinalId || isTempId(trekFinalId)) {
+        trekFinalId = `hike-${cleanHikeNum}`;
+      }
+    } else if (!trekFinalId) {
+      trekFinalId = `hike-draft-${Date.now()}`;
+    }
+
     try {
       let res;
       
@@ -672,19 +737,6 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
       const priceTiers = updatedFormData.priceTiers || [];
       const minPrice = priceTiers.length > 0 ? Math.min(...priceTiers.map((t: any) => Number(t.price) || 0)) : 0;
       const maxPrice = priceTiers.length > 0 ? Math.max(...priceTiers.map((t: any) => Number(t.price) || 0)) : 0;
-
-      const cleanHikeNum = (updatedFormData.hikeNumber || '').trim();
-      let trekFinalId = recordId;
-      const previousTempId = recordId && (recordId.startsWith('hike-copy-') || recordId.startsWith('hike-clone-') || recordId.startsWith('hike-draft-')) ? recordId : null;
-
-      // When editing a clone/draft and assigning a real Hike Number (e.g. 205), update record ID to standard hike-205
-      if (cleanHikeNum && cleanHikeNum !== 'TBD') {
-        if (!trekFinalId || trekFinalId.startsWith('hike-copy-') || trekFinalId.startsWith('hike-clone-') || trekFinalId.startsWith('hike-draft-') || trekFinalId === 'TBD') {
-          trekFinalId = `hike-${cleanHikeNum}`;
-        }
-      } else if (!trekFinalId) {
-        trekFinalId = `hike-${Date.now()}`;
-      }
 
       // Purge cached API responses before saving
       clearApiCache();
@@ -818,7 +870,7 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
     } catch (err: any) {
       console.warn('Network save fallback to localStorage:', err);
       // Guarantee local persistence and UI sync
-      const fallbackId = recordId || `hike-draft-${Date.now().toString(36)}`;
+      const fallbackId = trekFinalId || recordId || `hike-draft-${Date.now().toString(36)}`;
       setRecordId(fallbackId);
       setCurrentStatus(statusToSave);
       const fallbackRecord: SavedHikeRecord = {
@@ -849,7 +901,7 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
 
   const currentHikeRecord: SavedHikeRecord = {
     id: recordId || 'temp-id',
-    hikeNumber: formData.hikeNumber || 'TBD',
+    hikeNumber: hasValidHikeNumber(formData.hikeNumber) ? formData.hikeNumber : 'TBD',
     title: formData.title,
     category: formData.category,
     status: currentStatus,
@@ -863,11 +915,22 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
     return (
       <ItineraryPreview
         data={formData}
-        onBackToEdit={() => setViewMode('edit')}
-        onPublishTemplate={async () => {
-          await handleSaveToServer('published');
-          setViewMode('edit');
+        backLabel={isCompletedLocked ? (onBackToList ? 'Back to Catalog' : 'Back to Details') : 'Back to Editor'}
+        onBackToEdit={() => {
+          if (isCompletedLocked && onBackToList) {
+            onBackToList();
+          } else {
+            setViewMode('edit');
+          }
         }}
+        onPublishTemplate={
+          isCompletedLocked
+            ? undefined
+            : async () => {
+                await handleSaveToServer('published');
+                setViewMode('edit');
+              }
+        }
       />
     );
   }
@@ -904,8 +967,13 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
             <div className="flex items-center bg-white p-1 rounded-xl border border-[#E5E1DB] shadow-2xs">
               <button
                 type="button"
-                onClick={() => setCurrentStatus('draft')}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                disabled={isCompletedLocked}
+                onClick={() => {
+                  if (!isCompletedLocked) setCurrentStatus('draft');
+                }}
+                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                  isCompletedLocked ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
+                } ${
                   currentStatus === 'draft'
                     ? 'bg-amber-500 text-white shadow-xs'
                     : 'text-[#5A5551] hover:bg-[#F9F7F5]'
@@ -915,8 +983,13 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setCurrentStatus('published')}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                disabled={isCompletedLocked}
+                onClick={() => {
+                  if (!isCompletedLocked) setCurrentStatus('published');
+                }}
+                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                  isCompletedLocked ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
+                } ${
                   currentStatus === 'published'
                     ? 'bg-emerald-600 text-white shadow-xs'
                     : 'text-[#5A5551] hover:bg-[#F9F7F5]'
@@ -948,8 +1021,9 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
           <div className="flex items-center flex-wrap gap-2">
             <button
               type="button"
+              disabled={isCompletedLocked}
               onClick={handleResetToExample}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#E5E1DB] hover:bg-[#F9F7F5] rounded-xl text-xs font-semibold text-[#5A5551] transition-all cursor-pointer shadow-2xs"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#E5E1DB] hover:bg-[#F9F7F5] rounded-xl text-xs font-semibold text-[#5A5551] transition-all cursor-pointer shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed"
               title="Load Sailung sample data"
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -971,9 +1045,9 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
             <button
               id="btn-save-draft"
               type="button"
-              disabled={isSaving}
+              disabled={isSaving || isCompletedLocked}
               onClick={() => handleSaveToServer('draft')}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 bg-white border border-[#E5E1DB] hover:bg-[#F9F7F5] text-[#1F1F1F] rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer disabled:opacity-50"
+              className="flex items-center gap-1.5 px-3.5 py-1.5 bg-white border border-[#E5E1DB] hover:bg-[#F9F7F5] text-[#1F1F1F] rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isSaving ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin text-[#E08828]" />
@@ -986,9 +1060,9 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
             <button
               id="btn-save-publish"
               type="button"
-              disabled={isSaving}
+              disabled={isSaving || isCompletedLocked}
               onClick={() => handleSaveToServer('published')}
-              className="flex items-center gap-1.5 px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer disabled:opacity-50"
+              className="flex items-center gap-1.5 px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <CheckCircle className="w-3.5 h-3.5" />
               <span>Publish</span>
@@ -1044,10 +1118,14 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
         <ShareHikeModal
           hike={currentHikeRecord}
           onClose={() => setIsShareModalOpen(false)}
-          onStatusChange={(newStatus) => {
-            setCurrentStatus(newStatus);
-            handleSaveToServer(newStatus);
-          }}
+          onStatusChange={
+            isCompletedLocked
+              ? undefined
+              : (newStatus) => {
+                  setCurrentStatus(newStatus);
+                  handleSaveToServer(newStatus);
+                }
+          }
           onPreview={() => {
             setIsShareModalOpen(false);
             setViewMode('preview');
@@ -1055,8 +1133,37 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
         />
       )}
 
+      {isCompletedLocked && (
+        <div className="mt-5 p-4 sm:p-5 rounded-2xl bg-amber-50 border-2 border-amber-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-700 flex items-center justify-center shrink-0">
+              <Lock className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="text-xs sm:text-sm font-black text-amber-950">
+                Completed Event Locked (Read-Only)
+              </h3>
+              <p className="text-[11px] sm:text-xs text-amber-900/80 mt-0.5 leading-relaxed">
+                This hike has already been completed and cannot be edited directly. Create a duplicate draft copy to edit or reuse this itinerary.
+              </p>
+            </div>
+          </div>
+          {recordId && onCloneHike && (
+            <button
+              type="button"
+              onClick={() => onCloneHike(recordId, true)}
+              className="flex items-center justify-center gap-1.5 px-4 py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-black shadow-xs transition-all cursor-pointer shrink-0"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              <span>Duplicate &amp; Edit Copy</span>
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Form Sections Grid */}
       <div className="mt-6 space-y-6">
+        <fieldset disabled={isCompletedLocked} className="min-w-0 border-0 p-0 m-0 space-y-6">
         {/* ========================================================
             SECTION 1: Basic Information (Marketing & Pricing Data)
         ======================================================== */}
@@ -1078,11 +1185,16 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
               </label>
               <input
                 type="text"
-                value={formData.hikeNumber || ''}
-                onChange={(e) => updateData((prev) => ({ ...prev, hikeNumber: e.target.value }))}
-                placeholder="e.g. 108"
-                className="w-full px-3 py-2 text-xs bg-[#FAF8F5] border border-[#E5E1DB] rounded-xl focus:bg-white focus:outline-[#E08828]"
+                readOnly
+                value={hasValidHikeNumber(formData.hikeNumber) ? formData.hikeNumber : ''}
+                placeholder="Auto-allocated on publish"
+                className="w-full px-3 py-2 text-xs bg-stone-100 text-[#5A5551] font-bold border border-[#E5E1DB] rounded-xl cursor-not-allowed focus:outline-none"
               />
+              <span className="text-[10px] text-[#8B8680] block mt-1">
+                {hasValidHikeNumber(formData.hikeNumber)
+                  ? 'Static after publish (locked)'
+                  : 'Drafts have no number until published'}
+              </span>
             </div>
 
             {/* Trek Title */}
@@ -2444,10 +2556,12 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
           )}
         </div>
 
+        </fieldset>
+
         {/* Bottom Floating Action Bar */}
         <div className="sticky bottom-4 z-20 bg-white/95 backdrop-blur-md p-3.5 sm:p-4 rounded-2xl border border-[#EFEAE4] shadow-xl flex flex-wrap items-center justify-between gap-3">
           <div className="text-xs text-[#8B8680] truncate max-w-xs sm:max-w-md">
-            <span className="font-bold text-[#1F1F1F]">{formData.title || 'Untitled Hike'}</span> • Hike #{formData.hikeNumber || 'TBD'} ({formData.category})
+            <span className="font-bold text-[#1F1F1F]">{formData.title || 'Untitled Hike'}</span> • Hike #{hasValidHikeNumber(formData.hikeNumber) ? formData.hikeNumber : 'TBD'} ({formData.category})
             <span className={`ml-2 px-2 py-0.5 rounded text-[10px] font-bold ${currentStatus === 'published' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
               {currentStatus.toUpperCase()}
             </span>
@@ -2456,18 +2570,18 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              disabled={isSaving}
+              disabled={isSaving || isCompletedLocked}
               onClick={() => handleSaveToServer('draft')}
-              className="px-3.5 py-2 bg-white border border-[#E5E1DB] hover:bg-[#F9F7F5] text-[#1F1F1F] text-xs font-bold rounded-xl flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer disabled:opacity-50"
+              className="px-3.5 py-2 bg-white border border-[#E5E1DB] hover:bg-[#F9F7F5] text-[#1F1F1F] text-xs font-bold rounded-xl flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin text-[#E08828]" /> : <Save className="w-3.5 h-3.5 text-[#E08828]" />}
               <span>Save Draft</span>
             </button>
             <button
               type="button"
-              disabled={isSaving}
+              disabled={isSaving || isCompletedLocked}
               onClick={() => handleSaveToServer('published')}
-              className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 transition-all shadow-xs cursor-pointer disabled:opacity-50"
+              className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 transition-all shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <CheckCircle className="w-3.5 h-3.5" />
               <span>Publish</span>
@@ -2518,10 +2632,14 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
         <ShareHikeModal
           hike={currentHikeRecord}
           onClose={() => setIsShareModalOpen(false)}
-          onStatusChange={async (newStatus) => {
-            setCurrentStatus(newStatus);
-            await handleSaveToServer(newStatus);
-          }}
+          onStatusChange={
+            isCompletedLocked
+              ? undefined
+              : async (newStatus) => {
+                  setCurrentStatus(newStatus);
+                  await handleSaveToServer(newStatus);
+                }
+          }
           onPreview={() => {
             setIsShareModalOpen(false);
             setViewMode('preview');
