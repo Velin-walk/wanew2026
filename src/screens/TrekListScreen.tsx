@@ -463,7 +463,7 @@ export const TrekListScreen: React.FC<TrekListScreenProps> = React.memo(({
             href="https://wa.me/9779803568612"
             target="_blank"
             rel="noopener noreferrer"
-            className="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold rounded-xl text-white bg-[#25D366] hover:bg-[#20bd5a] active:scale-95 transition-all shadow-2xs"
+            className="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-semibold rounded-xl text-white bg-orange-500 hover:bg-orange-600 active:scale-95 transition-all shadow-2xs"
           >
             <MessageCircle className="w-4 h-4" />
             <span className="whitespace-nowrap">Talk to Sales</span>

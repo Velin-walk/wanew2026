@@ -291,7 +291,7 @@ export const TrekCalendar: React.FC<TrekCalendarProps> = React.memo(({
           <span className="text-[11px] sm:text-xs font-bold text-[#1F1F1F] uppercase tracking-wide">
             Upcoming Treks Calendar
           </span>
-          <span className="text-[10px] font-bold text-[#7ABA42] bg-[#7ABA42]/10 border border-[#7ABA42]/20 px-1.5 py-0.2 rounded-full leading-none">
+          <span className="text-[10px] font-bold text-orange-600 bg-orange-50 border border-orange-200 px-1.5 py-0.2 rounded-full leading-none">
             {treks.length} Upcoming
           </span>
         </div>
@@ -363,7 +363,7 @@ export const TrekCalendar: React.FC<TrekCalendarProps> = React.memo(({
                         {monthLabel}
                       </span>
                       {monthTrekCount > 0 ? (
-                        <span className="text-[9px] font-bold text-[#7ABA42] bg-[#7ABA42]/10 border border-[#7ABA42]/20 px-1.5 py-0.5 rounded-full leading-none">
+                        <span className="text-[9px] font-bold text-orange-700 bg-orange-100 border border-orange-300 px-1.5 py-0.5 rounded-full leading-none">
                           {monthTrekCount} {monthTrekCount === 1 ? 'trek' : 'treks'}
                         </span>
                       ) : (
@@ -379,7 +379,7 @@ export const TrekCalendar: React.FC<TrekCalendarProps> = React.memo(({
                         <div
                           key={d}
                           className={`text-[9px] font-bold py-0.5 uppercase ${
-                            i === 0 || i === 6 ? 'text-red-600 bg-red-50/80 rounded' : 'text-[#8B8680]'
+                            i === 0 || i === 6 ? 'text-green-700 bg-green-100 rounded' : 'text-[#8B8680]'
                           }`}
                         >
                           {d}
@@ -400,9 +400,9 @@ export const TrekCalendar: React.FC<TrekCalendarProps> = React.memo(({
                           cellStyle = 'bg-transparent border-transparent text-[#C8C2B8]';
                         } else if (hasTreks) {
                           cellStyle =
-                            'bg-[#7ABA42]/15 border-[#7ABA42]/45 text-[#2C5712] font-bold hover:bg-[#7ABA42]/25 hover:border-[#7ABA42]';
+                            'bg-orange-100/70 border-orange-300 text-orange-700 font-bold hover:bg-orange-100 hover:border-orange-500';
                         } else if (isHoliday) {
-                          cellStyle = 'bg-red-50/50 border-red-200/70 text-red-600 hover:bg-red-50/80';
+                          cellStyle = 'bg-green-100/85 border-green-300 text-green-700 hover:bg-green-200/75';
                         }
 
                         if (cell.isToday && cell.isCurrentMonth) {
@@ -410,7 +410,7 @@ export const TrekCalendar: React.FC<TrekCalendarProps> = React.memo(({
                         }
 
                         if (isSelected && cell.isCurrentMonth) {
-                          cellStyle += ' ring-2 ring-[#7ABA42] shadow-3xs';
+                          cellStyle += ' ring-2 ring-orange-500 shadow-3xs';
                         }
 
                         const trekTooltip = hasTreks
@@ -449,10 +449,10 @@ export const TrekCalendar: React.FC<TrekCalendarProps> = React.memo(({
                                     ? 'w-3.5 h-3.5 rounded-full bg-amber-500 text-white flex items-center justify-center font-bold text-[9px]'
                                     : hasTreks
                                     ? isHoliday
-                                      ? 'font-black text-red-600'
-                                      : 'font-black text-[#264D0F]'
+                                      ? 'font-black text-green-700'
+                                      : 'font-black text-orange-700'
                                     : isHoliday && cell.isCurrentMonth
-                                    ? 'font-semibold text-red-600'
+                                    ? 'font-bold text-green-700'
                                     : ''
                                 }`}
                               >
@@ -460,7 +460,7 @@ export const TrekCalendar: React.FC<TrekCalendarProps> = React.memo(({
                               </span>
 
                               {hasTreks && (
-                                <span className="w-1 h-1 rounded-full bg-[#7ABA42] shrink-0" />
+                                <span className="w-1 h-1 rounded-full bg-orange-500 shrink-0" />
                               )}
                             </div>
 
@@ -478,7 +478,7 @@ export const TrekCalendar: React.FC<TrekCalendarProps> = React.memo(({
                                         setSelectedDate(cell.date);
                                         if (onSelectTrek) onSelectTrek(t);
                                       }}
-                                      className="text-[7px] sm:text-[8px] font-semibold text-white bg-[#7ABA42] hover:bg-[#6CA838] px-0.5 py-[1px] rounded text-center transition-transform active:scale-95 leading-[1.1] line-clamp-2 break-words"
+                                      className="text-[7px] sm:text-[8px] font-semibold text-white bg-orange-500 hover:bg-orange-600 px-0.5 py-[1px] rounded text-center transition-transform active:scale-95 leading-[1.1] line-clamp-2 break-words"
                                     >
                                       {mainName}
                                     </div>
@@ -509,7 +509,7 @@ export const TrekCalendar: React.FC<TrekCalendarProps> = React.memo(({
                     })}
                   </span>
                   {selectedHolidayName && (
-                    <span className="text-[10px] font-semibold text-red-600 bg-red-50 border border-red-200 px-1.5 py-0.5 rounded">
+                    <span className="text-[10px] font-bold text-green-700 bg-green-100 border border-green-300 px-1.5 py-0.5 rounded">
                       {selectedHolidayName}
                     </span>
                   )}
@@ -559,7 +559,7 @@ export const TrekCalendar: React.FC<TrekCalendarProps> = React.memo(({
                             </span>
                           )}
                           {price && (
-                            <span className="text-[10px] font-bold text-[#7ABA42] shrink-0">
+                            <span className="text-[10px] font-bold text-orange-600 shrink-0">
                               {price}
                             </span>
                           )}
@@ -570,7 +570,7 @@ export const TrekCalendar: React.FC<TrekCalendarProps> = React.memo(({
                             <button
                               type="button"
                               onClick={() => onSelectTrek(trek)}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 bg-[#7ABA42] hover:bg-[#6CA838] text-white text-[10px] font-bold rounded transition-colors cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 bg-orange-600 hover:bg-orange-700 text-white text-[10px] font-bold rounded transition-colors cursor-pointer"
                             >
                               <ArrowDown className="w-3 h-3" />
                               <span>Go to Card</span>
@@ -599,12 +599,12 @@ export const TrekCalendar: React.FC<TrekCalendarProps> = React.memo(({
           <div className="flex items-center justify-between px-1 pt-0.5 text-[10px] text-[#8B8680]">
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center gap-1">
-                <span className="w-2 h-2 rounded bg-[#7ABA42]" />
+                <span className="w-2 h-2 rounded bg-orange-500" />
                 Scheduled Trek
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="w-2 h-2 rounded bg-red-100 border border-red-300" />
-                <span className="text-red-600 font-medium">Holiday (Sat/Sun & Nepal Public)</span>
+                <span className="w-2 h-2 rounded bg-green-200 border border-green-500" />
+                <span className="text-green-700 font-semibold">Holiday (Sat/Sun & Nepal Public)</span>
               </span>
             </div>
             <span className="hidden sm:inline">Scroll horizontally to browse months • Click a trek date to jump</span>
