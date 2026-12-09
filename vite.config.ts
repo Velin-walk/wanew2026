@@ -54,9 +54,76 @@ export default defineConfig({
         ],
       },
       workbox: {
+        cacheId: 'wnw-pwa-v2',
+        cleanupOutdatedCaches: true,
+        skipWaiting: true,
+        clientsClaim: true,
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+        globPatterns: ['**/*.{js,css,ico,png,svg,woff,woff2}'],
+        navigateFallback: undefined,
+        ignoreURLParametersMatching: [/.*/],
         runtimeCaching: [
+          {
+            urlPattern: ({ request, url }) =>
+              request.mode === 'navigate' &&
+              url.origin === self.location.origin &&
+              !url.pathname.startsWith('/api/') &&
+              !url.pathname.startsWith('/images/'),
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'pages-app-shell',
+              networkTimeoutSeconds: 4,
+              matchOptions: {
+                ignoreSearch: true,
+              },
+              cacheableResponse: {
+                statuses: [200],
+              },
+              plugins: [
+                {
+                  cacheKeyWillBeUsed: async ({ request }) => new URL('/', request.url).href,
+                  cacheWillUpdate: async ({ response }) => {
+                    if (!response || response.status !== 200 || response.type !== 'basic') {
+                      return null;
+                    }
+                    if (response.redirected) {
+                      return new Response(response.clone().body, {
+                        status: response.status,
+                        statusText: response.statusText,
+                        headers: response.headers,
+                      });
+                    }
+                    return response;
+                  },
+                  cachedResponseWillBeUsed: async ({ cachedResponse }) => {
+                    if (cachedResponse && cachedResponse.redirected) {
+                      return new Response(cachedResponse.clone().body, {
+                        status: cachedResponse.status,
+                        statusText: cachedResponse.statusText,
+                        headers: cachedResponse.headers,
+                      });
+                    }
+                    return cachedResponse;
+                  },
+                  handlerDidError: async ({ request }) => {
+                    const rootUrl = new URL('/', request.url).href;
+                    const fallback =
+                      (await caches.match(rootUrl, { ignoreSearch: true })) ||
+                      (await caches.match('/index.html', { ignoreSearch: true })) ||
+                      (await caches.match('/', { ignoreSearch: true }));
+                    if (fallback && fallback.redirected) {
+                      return new Response(fallback.clone().body, {
+                        status: fallback.status,
+                        statusText: fallback.statusText,
+                        headers: fallback.headers,
+                      });
+                    }
+                    return fallback;
+                  },
+                },
+              ],
+            },
+          },
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
             handler: 'CacheFirst',

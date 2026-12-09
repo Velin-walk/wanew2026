@@ -69,23 +69,30 @@
       });
       // Auto-clear stale service workers and client caches in preview iframe safely
       try {
-        if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && navigator.serviceWorker) {
-          navigator.serviceWorker.getRegistrations().then(function(registrations) {
-            for (var i = 0; i < (registrations || []).length; i++) {
-              registrations[i].unregister();
-            }
-          }).catch(function() {});
+        var isPreviewEnv = false;
+        try {
+          isPreviewEnv = window.self !== window.top ||
+            /^ais-(dev|pre)-/i.test(window.location.hostname);
+        } catch (frameErr) {
+          isPreviewEnv = true;
+        }
+        if (isPreviewEnv) {
+          if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && navigator.serviceWorker) {
+            navigator.serviceWorker.getRegistrations().then(function(registrations) {
+              for (var i = 0; i < (registrations || []).length; i++) {
+                registrations[i].unregister();
+              }
+            }).catch(function() {});
+          }
+          if (typeof window !== 'undefined' && 'caches' in window && window.caches) {
+            window.caches.keys().then(function(keys) {
+              for (var j = 0; j < (keys || []).length; j++) {
+                window.caches.delete(keys[j]);
+              }
+            }).catch(function() {});
+          }
         }
       } catch (swErr) {}
-      try {
-        if (typeof window !== 'undefined' && 'caches' in window && window.caches) {
-          window.caches.keys().then(function(keys) {
-            for (var j = 0; j < (keys || []).length; j++) {
-              window.caches.delete(keys[j]);
-            }
-          }).catch(function() {});
-        }
-      } catch (cacheErr) {}
       window.addEventListener('unhandledrejection', function (e) {
         if (e && e.reason && String(e.reason).indexOf("reading 'send'") !== -1) {
           e.stopImmediatePropagation();
