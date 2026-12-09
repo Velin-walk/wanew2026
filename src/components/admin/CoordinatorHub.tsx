@@ -824,7 +824,7 @@ export const CoordinatorHub: React.FC<CoordinatorHubProps> = ({
   };
 
   // Metrics Calculations (Confirmed individual hikers from roster + assigned guides)
-  const hikerCount = trekRegistrations.length;
+  const hikerCount = trekRosterWithGuides.length;
   const totalRegistered =
     trekRegistrations.length > 0
       ? trekRosterWithGuides.length
@@ -835,7 +835,7 @@ export const CoordinatorHub: React.FC<CoordinatorHubProps> = ({
   const totalRevenue = trekRegistrations.reduce((acc, r) => acc + (r.paid_amount || 0), 0);
   const dueCount = trekRegistrations.filter((r) => r.due_amount > 0).length;
 
-  const returningCount = trekRegistrations
+  const returningCount = trekRosterWithGuides
     .filter((r) => getHikerPastCount(r.phone || r.whatsapp || (r as any).whatsapp_number || '', r.full_name) > 1)
     .length;
   const firstTimersCount = hikerCount - returningCount;
@@ -845,7 +845,7 @@ export const CoordinatorHub: React.FC<CoordinatorHubProps> = ({
     let female = 0;
     let male = 0;
     let other = 0;
-    trekRegistrations.forEach((r) => {
+    trekRosterWithGuides.forEach((r) => {
       const g = (r.gender || '').toLowerCase().trim();
       if (g.includes('female') || g === 'f') female += 1;
       else if (g.includes('male') || g === 'm') male += 1;
@@ -859,12 +859,12 @@ export const CoordinatorHub: React.FC<CoordinatorHubProps> = ({
       femalePct: Math.round((female / total) * 100),
       malePct: Math.round((male / total) * 100),
     };
-  }, [trekRegistrations]);
+  }, [trekRosterWithGuides]);
 
   const ageBreakdown = useMemo(() => {
     const groups: Record<string, number> = {};
     let total = 0;
-    trekRegistrations.forEach((r) => {
+    trekRosterWithGuides.forEach((r) => {
       const a = (r.age_group || 'Unspecified').trim();
       groups[a] = (groups[a] || 0) + 1;
       total += 1;
@@ -875,7 +875,7 @@ export const CoordinatorHub: React.FC<CoordinatorHubProps> = ({
       count,
       pct: Math.round((count / denom) * 100),
     }));
-  }, [trekRegistrations]);
+  }, [trekRosterWithGuides]);
 
   // Table Filtering & Sorting
   const filteredAndSortedRegistrations = useMemo(() => {
