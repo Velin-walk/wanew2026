@@ -455,15 +455,15 @@ export const ParticipantsModal: React.FC<ParticipantsModalProps> = ({
                     </div>
 
                     {/* Participant Name & Leader Chip */}
-                    <div className="flex items-center gap-1 min-w-0 flex-1">
+                    <div className="flex flex-col justify-center gap-0.5 min-w-0 flex-1">
                       <span
-                        className="text-[11px] sm:text-xs font-bold text-[#1E293B] truncate"
+                        className="text-[11px] sm:text-xs font-bold text-[#1E293B] truncate leading-tight"
                         title={formatted}
                       >
                         {formatted}
                       </span>
                       {isGuide && (
-                        <span className="text-[8px] sm:text-[9px] font-extrabold uppercase tracking-wide text-[#B45309] bg-amber-100/90 px-1 py-0.5 rounded shadow-[1px_1px_2px_#d1d8e3,-1px_-1px_2px_#ffffff] border border-amber-300/80 shrink-0 leading-none">
+                        <span className="self-start text-[7.5px] sm:text-[8px] font-extrabold uppercase tracking-wide text-[#B45309] bg-amber-100/90 px-1 py-[1.5px] rounded shadow-[1px_1px_2px_#d1d8e3,-1px_-1px_2px_#ffffff] border border-amber-300/80 leading-none">
                           {isAssistantGuide ? 'Asst. Guide' : 'Leader'}
                         </span>
                       )}

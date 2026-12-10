@@ -862,24 +862,27 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
                                 setIsDayExpanded(true);
                               }
                             }}
-                            className={`px-1.5 py-0.5 sm:px-2.5 sm:py-1 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-black font-mono tabular-nums tracking-tighter sm:tracking-tight transition-all cursor-pointer shrink-0 select-none shadow-2xs border ${
+                            className={`inline-flex items-center gap-1 px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-black font-mono tabular-nums tracking-tighter sm:tracking-tight transition-all cursor-pointer shrink-0 select-none border ${
                               isNight
                                 ? isSelected
-                                  ? 'bg-indigo-700 text-white border-indigo-700 ring-1 sm:ring-1.5 ring-indigo-500/30'
-                                  : 'bg-indigo-50 text-indigo-800 border-indigo-300 hover:bg-indigo-100 hover:border-indigo-400'
+                                  ? 'bg-indigo-700 text-white border-indigo-800 border-b-2 shadow-sm ring-1 sm:ring-2 ring-indigo-500/25'
+                                  : 'bg-white text-indigo-700 border-indigo-300 border-b-2 border-b-indigo-400 shadow-[0_2px_4px_rgba(67,56,202,0.12)] hover:bg-indigo-50 hover:border-indigo-400 hover:-translate-y-0.5 active:translate-y-0 active:shadow-none'
                                 : isSelected
-                                  ? 'bg-[#E08828] text-white border-[#E08828] ring-1 sm:ring-1.5 ring-[#E08828]/30'
-                                  : 'bg-[#FFF8F0] text-[#E08828] border-[#E08828]/35 hover:bg-[#FFEEDD] hover:border-[#E08828]/60'
+                                  ? 'bg-[#E08828] text-white border-[#C87318] border-b-2 shadow-sm ring-1 sm:ring-2 ring-[#E08828]/25'
+                                  : 'bg-white text-[#C86B1A] border-[#E08828]/55 border-b-2 border-b-[#E08828]/80 shadow-[0_2px_4px_rgba(224,136,40,0.14)] hover:bg-[#FFF5E8] hover:border-[#E08828] hover:-translate-y-0.5 active:translate-y-0 active:shadow-none'
                             }`}
                             title={`${fullPrefix} ${day.dayNumber}: ${day.title}`}
                           >
                             <span className="hidden sm:inline">{label}</span>
                             <span className="sm:hidden">{dayDate ? `${shortPrefix}${day.dayNumber}:${dayDate}` : `${shortPrefix}${day.dayNumber}`}</span>
+                            {!isSelected && (
+                              <ChevronDown className="w-2.5 h-2.5 sm:w-3 sm:h-3 opacity-75 shrink-0" />
+                            )}
                           </button>
 
-                          {/* Connector line between days */}
+                          {/* Connector arrow between days */}
                           {idx < dbData.itineraryDays.length - 1 && (
-                            <div className="w-1.5 sm:w-3.5 h-[1.5px] sm:h-0.5 bg-[#E08828]/40 shrink-0" />
+                            <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#E08828]/65 mx-0.5 sm:mx-1 shrink-0" />
                           )}
                         </React.Fragment>
                       );
