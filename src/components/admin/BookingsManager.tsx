@@ -505,16 +505,19 @@ export const BookingsManager: React.FC<BookingsManagerProps> = ({
   const [editingRegistration, setEditingRegistration] = useState<AdminRegistration | null>(null);
 
 
+  const oneMonthAgoMs = useMemo(() => {
+    const oneMonthAgo = new Date();
+    oneMonthAgo.setMonth(oneMonthAgo.getMonth() - 1);
+    oneMonthAgo.setHours(0, 0, 0, 0);
+    return oneMonthAgo.getTime();
+  }, []);
+
   // Filter for upcoming events + last 1 month hikes in Bookings & Roster
   // Ordered with upcoming events first (closest upcoming first), then recent past events (most recent first)
   const upcomingTreks = useMemo(() => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const todayMs = today.getTime();
-
-    const oneMonthAgo = new Date();
-    oneMonthAgo.setMonth(oneMonthAgo.getMonth() - 1);
-    oneMonthAgo.setHours(0, 0, 0, 0);
 
     const getHikeNum = (t: Trek) => {
       const m = String(t.hike_number || t.id || '').match(/\d+/);
@@ -524,7 +527,7 @@ export const BookingsManager: React.FC<BookingsManagerProps> = ({
     return treks
       .filter((t) => {
         const dt = parseTrekDate(t.date);
-        return !dt || dt.getTime() >= oneMonthAgo.getTime();
+        return !dt || dt.getTime() >= oneMonthAgoMs;
       })
       .sort((a, b) => {
         const da = parseTrekDate(a.date)?.getTime() ?? null;
@@ -552,7 +555,38 @@ export const BookingsManager: React.FC<BookingsManagerProps> = ({
 
         return getHikeNum(b) - getHikeNum(a);
       });
-  }, [treks]);
+  }, [treks, oneMonthAgoMs]);
+
+  const isRegistrationInRecentOrUpcoming = React.useCallback(
+    (reg: AdminRegistration): boolean => {
+      const isPrivate =
+        reg.hike_number === 'PRIVATE' || reg.trek_name?.toLowerCase().includes('private');
+
+      if (!isPrivate) {
+        if (upcomingTreks.some((t) => doesRegistrationMatchTrek(reg, t))) {
+          return true;
+        }
+        if (treks.some((t) => doesRegistrationMatchTrek(reg, t))) {
+          return false;
+        }
+      }
+
+      const regDate = parseTrekDate(reg.trek_date);
+      if (regDate) {
+        return regDate.getTime() >= oneMonthAgoMs;
+      }
+
+      if (reg.created_at) {
+        const createdTs = new Date(reg.created_at).getTime();
+        if (!isNaN(createdTs)) {
+          return createdTs >= oneMonthAgoMs;
+        }
+      }
+
+      return false;
+    },
+    [upcomingTreks, treks, oneMonthAgoMs]
+  );
 
   // Local draft state for inline row edits
   const [rowDrafts, setRowDrafts] = useState<Record<string, Partial<AdminRegistration>>>({});
@@ -959,11 +993,11 @@ export const BookingsManager: React.FC<BookingsManagerProps> = ({
         : undefined;
 
     const matchesTrek =
-      selectedTrekFilter === 'all' ||
+      (selectedTrekFilter === 'all' && (bookingTypeFilter === 'private' || isRegistrationInRecentOrUpcoming(reg))) ||
       (selectedTrekFilter === 'PRIVATE' && isPrivate) ||
-      (selectedTrekObj
+      (selectedTrekFilter !== 'all' && selectedTrekFilter !== 'PRIVATE' && (selectedTrekObj
         ? doesRegistrationMatchTrek(reg, selectedTrekObj)
-        : (reg.trek_id === selectedTrekFilter || (reg.hike_number && reg.hike_number !== 'TBD' && reg.hike_number === selectedTrekFilter)));
+        : (reg.trek_id === selectedTrekFilter || (reg.hike_number && reg.hike_number !== 'TBD' && reg.hike_number === selectedTrekFilter))));
 
     const regStatus = reg.status || 'Confirmed';
     const regStatusLower = regStatus.toLowerCase();
@@ -1319,11 +1353,11 @@ export const BookingsManager: React.FC<BookingsManagerProps> = ({
         reg.trek_name?.toLowerCase().includes(q);
 
       const matchesTrek =
-        selectedTrekFilter === 'all' ||
+        (selectedTrekFilter === 'all' && (bookingTypeFilter === 'private' || isRegistrationInRecentOrUpcoming(reg))) ||
         (selectedTrekFilter === 'PRIVATE' && isPrivate) ||
-        (selectedTrekObj
+        (selectedTrekFilter !== 'all' && selectedTrekFilter !== 'PRIVATE' && (selectedTrekObj
           ? doesRegistrationMatchTrek(reg, selectedTrekObj)
-          : (reg.trek_id === selectedTrekFilter || (reg.hike_number && reg.hike_number !== 'TBD' && reg.hike_number === selectedTrekFilter)));
+          : (reg.trek_id === selectedTrekFilter || (reg.hike_number && reg.hike_number !== 'TBD' && reg.hike_number === selectedTrekFilter))));
 
       if (!matchesSearch || !matchesTrek) return;
 
@@ -1393,11 +1427,11 @@ export const BookingsManager: React.FC<BookingsManagerProps> = ({
         reg.trek_name?.toLowerCase().includes(q);
 
       const matchesTrek =
-        selectedTrekFilter === 'all' ||
+        (selectedTrekFilter === 'all' && (bookingTypeFilter === 'private' || isRegistrationInRecentOrUpcoming(reg))) ||
         (selectedTrekFilter === 'PRIVATE' && isPrivate) ||
-        (selectedTrekObj
+        (selectedTrekFilter !== 'all' && selectedTrekFilter !== 'PRIVATE' && (selectedTrekObj
           ? doesRegistrationMatchTrek(reg, selectedTrekObj)
-          : (reg.trek_id === selectedTrekFilter || (reg.hike_number && reg.hike_number !== 'TBD' && reg.hike_number === selectedTrekFilter)));
+          : (reg.trek_id === selectedTrekFilter || (reg.hike_number && reg.hike_number !== 'TBD' && reg.hike_number === selectedTrekFilter))));
 
       if (!matchesSearch || !matchesTrek) return;
 
@@ -1727,7 +1761,7 @@ export const BookingsManager: React.FC<BookingsManagerProps> = ({
           )}
         </div>
         <div className="grid grid-cols-[repeat(auto-fill,minmax(125px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(135px,1fr))] gap-2">
-          {/* "All Bookings" Card */}
+          {/* "All Expeditions" Card (Upcoming + Last 1 Month) */}
           <div
             onClick={() => setSelectedTrekFilter('all')}
             className={`p-2 rounded-xl w-full cursor-pointer transition-all border flex flex-col justify-between overflow-hidden ${
@@ -1738,10 +1772,10 @@ export const BookingsManager: React.FC<BookingsManagerProps> = ({
           >
             <div className="min-w-0">
               <div className="flex items-center justify-between text-[9px] font-bold text-stone-400 mb-0.5">
-                <span className="truncate">ALL TIME</span>
+                <span className="truncate">UPCOMING + 1M</span>
                 <Compass className="w-2.5 h-2.5 text-stone-400 shrink-0" />
               </div>
-              <h3 className="text-[11px] font-bold text-[#1F2937] truncate mb-1" title="All Public Expeditions">
+              <h3 className="text-[11px] font-bold text-[#1F2937] truncate mb-1" title="All Active & Recent Expeditions (Upcoming + Last 1 Month)">
                 All Expeditions
               </h3>
               <div className="flex items-center gap-1.5 text-[9.5px] font-bold min-w-0">
@@ -1753,6 +1787,7 @@ export const BookingsManager: React.FC<BookingsManagerProps> = ({
                     registrations.filter((r) => {
                       const isPriv = r.hike_number === 'PRIVATE' || r.trek_name?.toLowerCase().includes('private');
                       if (isPriv) return false;
+                      if (!isRegistrationInRecentOrUpcoming(r)) return false;
                       const st = String(rowDrafts[r.id]?.status ?? r.status ?? 'Confirmed').toLowerCase().trim();
                       return !st.includes('cancelled') && st !== 'waitlisted';
                     }).length
