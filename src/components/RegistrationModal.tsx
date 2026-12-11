@@ -26,6 +26,7 @@ import {
   HelpCircle,
   Clock,
   Compass,
+  Mountain,
 } from 'lucide-react';
 
 interface RegistrationModalProps {
@@ -806,114 +807,174 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
           transform: dragOffsetY > 0 ? `translateY(${dragOffsetY}px)` : undefined,
           transition: dragOffsetY === 0 ? 'transform 0.2s cubic-bezier(0.16, 1, 0.3, 1)' : 'none',
         }}
-        className="bg-[#FAFAF9] rounded-t-3xl sm:rounded-2xl max-w-xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden animate-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200 border border-[#E5E1DB]"
+        className="bg-[#F6F2EA] rounded-t-3xl sm:rounded-2xl max-w-xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden animate-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200 border border-[#DDD5C7]"
       >
-        {/* Mobile drag bar with touch gesture listeners */}
+        {/* Expedition Invitation Header */}
         <div
-          onTouchStart={handleTouchStart}
-          onTouchMove={handleTouchMove}
-          onTouchEnd={handleTouchEnd}
-          className="w-full pt-2.5 pb-1 sm:hidden shrink-0 cursor-grab active:cursor-grabbing flex justify-center touch-none select-none"
+          className={`relative shrink-0 overflow-hidden text-white ${
+            isAdminProxy
+              ? 'bg-gradient-to-br from-[#2B241D] via-[#3A2E22] to-[#4A3A29]'
+              : 'bg-gradient-to-br from-[#19281D] via-[#223628] to-[#2C4533]'
+          }`}
         >
-          <div className="w-10 h-1.5 rounded-full bg-[#D6D3CD]" />
-        </div>
-
-        {/* Modal Header */}
-        <div className="flex items-center justify-between px-4 py-3 sm:px-5 sm:py-3.5 border-b border-[#EBE7E1] bg-white shrink-0">
-          <div className="min-w-0 flex-1 mr-2">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
-                isAdminProxy
-                  ? 'bg-amber-100 text-amber-900 border border-amber-300'
-                  : 'bg-[#7ABA42]/15 text-[#5C942D]'
-              }`}>
-                <Sparkles className="w-2.5 h-2.5" />
-                {isAdminProxy ? 'Admin Quick Entry' : 'Hike Registration'}
-              </span>
-              {activeTrek?.hike_number && (
-                <span className="text-[10px] font-bold text-[#8B8680]">
-                  #{activeTrek.hike_number}
-                </span>
-              )}
-            </div>
-            <h2 className="text-base sm:text-lg font-bold text-[#1F1F1F] truncate mt-0.5">
-              {isAdminProxy
-                ? `Add Participant: ${activeTrek ? activeTrek.name : 'New Event'}`
-                : activeTrek ? activeTrek.name : 'Adventure Registration'}
-            </h2>
-            <p className="text-[11px] text-[#78716C] flex items-center gap-1">
-              <Calendar className="w-3 h-3 text-[#E08828]" />
-              <span>{selectedDate || 'Upcoming Schedule'}</span>
-              <span className="text-[#D6D3CD]">•</span>
-              <span className="text-[#7ABA42] font-semibold">{activeTrek?.days || 'Trail Event'}</span>
-            </p>
-          </div>
-          <button
-            type="button"
-            id="close-registration-modal-btn"
-            onClick={onClose}
-            className="p-1.5 text-[#78716C] hover:text-[#1F1F1F] rounded-lg hover:bg-[#F3EFEA] transition-colors shrink-0 cursor-pointer"
-            aria-label="Close"
+          {/* Subtle Himalayan topographic ridge silhouette */}
+          <svg
+            viewBox="0 0 600 90"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+            className="absolute inset-x-0 bottom-0 w-full h-14 text-[#F6F2EA]/10 pointer-events-none select-none"
           >
-            <X className="w-4 h-4" />
-          </button>
+            <path
+              d="M0,90 L0,62 L58,34 L108,56 L174,18 L238,54 L296,26 L362,58 L434,12 L505,48 L558,30 L600,52 L600,90 Z"
+              fill="currentColor"
+            />
+            <path
+              d="M0,90 L0,72 L75,48 L138,68 L210,36 L278,66 L345,42 L412,68 L485,32 L548,60 L600,44 L600,90 Z"
+              fill="currentColor"
+              opacity="0.55"
+            />
+          </svg>
+
+          {/* Subtle draped prayer flags in top-right */}
+          <div className="absolute -top-0.5 right-10 sm:right-12 w-28 sm:w-36 pointer-events-none opacity-90 z-10">
+            <MiniPrayerFlags variant="draped" count={5} />
+          </div>
+
+          {/* Mobile drag bar with touch gesture listeners */}
+          <div
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleTouchEnd}
+            className="relative z-20 w-full pt-2.5 pb-0.5 sm:hidden cursor-grab active:cursor-grabbing flex justify-center touch-none select-none"
+          >
+            <div className="w-10 h-1 rounded-full bg-white/30" />
+          </div>
+
+          <div className="relative z-20 flex items-start justify-between gap-3 px-4 pt-2.5 pb-4 sm:px-6 sm:pt-5 sm:pb-5">
+            <div className="min-w-0 flex-1 space-y-1.5">
+              {/* Quiet unboxed invitation kicker */}
+              <div className="flex items-center gap-2 text-[11px] font-semibold tracking-wide text-[#F3C88B]">
+                <Compass className="w-3.5 h-3.5 text-[#E08828] shrink-0" />
+                <span>
+                  {isAdminProxy ? 'Admin Quick Entry' : 'Walk Nepal Walk · Trail Invitation'}
+                </span>
+                {activeTrek?.hike_number && (
+                  <>
+                    <span className="text-white/35" aria-hidden="true">·</span>
+                    <span className="font-mono tabular-nums text-white/80">
+                      Hike #{activeTrek.hike_number}
+                    </span>
+                  </>
+                )}
+              </div>
+
+              <h2 className="font-editorial text-xl sm:text-2xl font-bold text-[#FCF9F3] leading-tight tracking-tight truncate">
+                {isAdminProxy
+                  ? `Add Participant: ${activeTrek ? activeTrek.name : 'New Event'}`
+                  : activeTrek
+                  ? activeTrek.name
+                  : 'Himalayan Trail Registration'}
+              </h2>
+
+              {/* Unboxed Trail Metadata Strip */}
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-white/80 font-medium">
+                <span className="inline-flex items-center gap-1">
+                  <Calendar className="w-3 h-3 text-[#E08828] shrink-0" />
+                  <span>{selectedDate || 'Upcoming Schedule'}</span>
+                </span>
+                <span className="text-white/35" aria-hidden="true">·</span>
+                <span className="text-[#A8DF78] font-semibold">
+                  {activeTrek?.days || 'Trail Event'}
+                </span>
+                {activeTrek?.start_location && (
+                  <>
+                    <span className="text-white/35 hidden xs:inline" aria-hidden="true">·</span>
+                    <span className="hidden xs:inline-flex items-center gap-1 truncate max-w-[180px]">
+                      <MapPin className="w-3 h-3 text-[#E08828] shrink-0" />
+                      <span className="truncate">{activeTrek.start_location}</span>
+                    </span>
+                  </>
+                )}
+                {activeTrek?.elevation && (
+                  <>
+                    <span className="text-white/35 hidden sm:inline" aria-hidden="true">·</span>
+                    <span className="hidden sm:inline-flex items-center gap-1 font-mono tabular-nums">
+                      <Mountain className="w-3 h-3 text-[#A8DF78] shrink-0" />
+                      <span>{activeTrek.elevation}</span>
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              id="close-registration-modal-btn"
+              onClick={onClose}
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center text-white/75 hover:text-white rounded-xl hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
+              aria-label="Close"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Error Alert */}
         {error && (
-          <div className="mx-4 mt-3 p-2.5 bg-rose-50 border border-rose-200 rounded-lg flex items-center gap-2 text-rose-800 text-xs">
+          <div className="mx-4 sm:mx-5 mt-3 p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-center gap-2 text-rose-800 text-xs">
             <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
             <span className="flex-1 font-medium">{error}</span>
           </div>
         )}
 
         {/* Scrollable Form Body */}
-        <div className="flex-1 overflow-y-auto px-4 pt-3 pb-24 sm:px-5 sm:py-4 space-y-3.5 text-xs text-[#1F1F1F]">
+        <div className="flex-1 overflow-y-auto px-4 pt-3.5 pb-24 sm:px-6 sm:py-5 space-y-4 text-xs text-[#1F1F1F]">
           {submitting ? (
             /* ===== SUBMISSION PROGRESS VIEW ===== */
             <div className="py-12 flex flex-col items-center justify-center space-y-6 text-center animate-in fade-in duration-200">
               <div className="relative flex items-center justify-center">
-                {/* Outer spin track */}
-                <div className="w-20 h-20 rounded-full border-4 border-stone-100" />
-                {/* Active progress border */}
-                <div 
-                  className="absolute w-20 h-20 rounded-full border-4 border-t-[#7ABA42] border-r-transparent border-b-transparent border-l-transparent animate-spin"
+                <div className="w-20 h-20 rounded-full border-4 border-[#E5DEC9]" />
+                <div
+                  className="absolute w-20 h-20 rounded-full border-4 border-t-[#5C942D] border-r-transparent border-b-transparent border-l-transparent animate-spin"
                   style={{ animationDuration: '0.8s' }}
                 />
-                <span className="absolute text-sm font-black font-mono text-[#1F1F1F]">
+                <span className="absolute text-sm font-black font-mono tabular-nums text-[#1F2D22]">
                   {submissionProgress}%
                 </span>
               </div>
-              
+
               <div className="space-y-1.5 max-w-sm">
-                <h4 className="text-sm font-bold text-[#1F1F1F]">
-                  Submitting Registration...
+                <h4 className="font-editorial text-base font-bold text-[#1F2D22]">
+                  Reserving Your Spot on the Trail...
                 </h4>
-                <div className="w-48 h-1.5 bg-stone-100 rounded-full overflow-hidden mx-auto">
-                  <div 
-                    className="h-full bg-[#7ABA42] transition-all duration-150 ease-out"
+                <div className="w-48 h-1.5 bg-[#E5DEC9] rounded-full overflow-hidden mx-auto">
+                  <div
+                    className="h-full bg-[#5C942D] transition-all duration-150 ease-out"
                     style={{ width: `${submissionProgress}%` }}
                   />
                 </div>
-                <p className="text-[11px] text-[#78716C] animate-pulse">
-                  {submissionProgress < 40 
-                    ? 'Packaging details...' 
-                    : submissionProgress < 80 
-                    ? 'Creating secure reservation...' 
-                    : 'Finalizing coordination links...'}
+                <p className="text-[11px] text-[#6E675F]">
+                  {submissionProgress < 40
+                    ? 'Preparing your trail pass...'
+                    : submissionProgress < 80
+                    ? 'Confirming roster placement...'
+                    : 'Finalizing coordination details...'}
                 </p>
               </div>
             </div>
           ) : isSubmitted ? (
             /* ===== SUBMISSION COMPLETE SUCCESS SCREEN ===== */
-            <div className="py-10 flex flex-col items-center justify-center space-y-6 text-center animate-in zoom-in-95 duration-300">
-              <div className="w-16 h-16 bg-[#EEF8E7] rounded-full flex items-center justify-center text-[#7ABA42] shadow-2xs border border-[#D0EBC4]">
-                <CheckCircle2 className="w-10 h-10" />
+            <div className="py-8 sm:py-10 flex flex-col items-center justify-center space-y-5 text-center animate-in zoom-in-95 duration-300">
+              <div className="w-16 h-16 bg-[#EBF5E3] rounded-2xl flex items-center justify-center text-[#4F8330] border border-[#C9E2B6] shadow-xs">
+                <Mountain className="w-8 h-8" />
               </div>
-              
+
               <div className="space-y-2 max-w-sm">
-                <h3 className="text-lg font-black text-[#1F1F1F] tracking-tight">
-                  {isAdminProxy ? 'Participant Added to Roster!' : 'Registration Confirmed!'}
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#E08828] block">
+                  {isAdminProxy ? 'Roster Updated' : 'See You at the Trailhead'}
+                </span>
+                <h3 className="font-editorial text-xl sm:text-2xl font-bold text-[#1F2D22] tracking-tight">
+                  {isAdminProxy ? 'Participant Added to Roster!' : 'Your Spot Is Reserved!'}
                 </h3>
                 <p className="text-xs text-[#5A5551] leading-relaxed">
                   {isAdminProxy ? (
@@ -922,19 +983,18 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                     </>
                   ) : (
                     <>
-                      Hi <strong className="text-[#1F1F1F]">{fullName}</strong>, your spot on the <strong className="text-[#1F1F1F]">{activeTrek?.name}</strong> expedition has been secured successfully.
+                      Hi <strong className="text-[#1F1F1F]">{fullName}</strong>, your invitation for <strong className="text-[#1F1F1F]">{activeTrek?.name}</strong> is confirmed. Pack your trail essentials and check your booking pass anytime.
                     </>
                   )}
                 </p>
               </div>
 
-              {/* Success Call to Actions */}
-              <div className="w-full max-w-xs space-y-2.5 pt-4 mx-auto">
+              <div className="w-full max-w-xs space-y-2.5 pt-2 mx-auto">
                 {isAdminProxy ? (
                   <button
                     type="button"
                     onClick={onClose}
-                    className="w-full py-3 px-3 sm:px-5 bg-[#E08828] hover:bg-[#c9741b] text-white font-bold rounded-xl text-xs sm:text-sm shadow-sm transition-all active:scale-[0.98] cursor-pointer flex items-center justify-center gap-2"
+                    className="w-full min-h-[44px] py-3 px-4 bg-[#E08828] hover:bg-[#c9741b] text-white font-bold rounded-xl text-xs sm:text-sm shadow-sm transition-all active:scale-[0.98] cursor-pointer flex items-center justify-center gap-2"
                   >
                     <span>Done (Return to Roster)</span>
                     <CheckCircle2 className="w-4 h-4" />
@@ -950,7 +1010,7 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                         window.dispatchEvent(new CustomEvent('wnw-navigate-tab', { detail: { tab: 'bookings' } }));
                       }
                     }}
-                    className="w-full py-3 px-3 sm:px-5 bg-[#7ABA42] hover:bg-[#6AA437] text-white font-bold rounded-xl text-xs sm:text-sm shadow-sm transition-all active:scale-[0.98] cursor-pointer flex items-center justify-center gap-2"
+                    className="w-full min-h-[44px] py-3 px-4 bg-[#FC4C02] hover:bg-[#E03E00] text-white font-bold rounded-xl text-xs sm:text-sm shadow-sm transition-all active:scale-[0.98] cursor-pointer flex items-center justify-center gap-2"
                   >
                     <BookmarkCheck className="w-4 h-4" />
                     <span>View my bookings</span>
@@ -959,28 +1019,33 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
               </div>
             </div>
           ) : !isReviewMode ? (
-            /* ===== COMPACT FORM VIEW ===== */
-            <form onSubmit={handleProceedToReview} className="space-y-3.5">
-              {/* 1. Trek Selector Banner */}
-              <div className="relative bg-white border border-[#EBE7E1] rounded-xl p-3 shadow-2xs space-y-2 overflow-hidden">
-                {/* Miniature prayer flags draped over booking banner */}
-                <div className="absolute -top-1 right-2 sm:right-4 w-24 xs:w-28 sm:w-32 z-20 pointer-events-none drop-shadow-2xs opacity-85">
-                  <MiniPrayerFlags variant="draped" count={5} />
-                </div>
-                <div className="flex items-center justify-between text-[11px] text-[#78716C] font-semibold border-b border-[#F5F2EC] pb-1.5">
-                  <span className="flex items-center gap-1 text-[#2B6CB0]">
-                    <Compass className="w-3.5 h-3.5" /> Event Selection
-                  </span>
+            /* ===== EXPEDITION INVITATION FORM VIEW ===== */
+            <form onSubmit={handleProceedToReview} className="space-y-4">
+              {/* 01. Trail Pass & Departure Selection */}
+              <div className="bg-[#FFFDF9] border border-[#E2DACD] rounded-2xl p-3.5 sm:p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2 border-b border-dashed border-[#DFD7C8] pb-2.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Compass className="w-4 h-4 text-[#E08828] shrink-0" />
+                    <span className="text-xs font-bold text-[#1F2D22] truncate">
+                      01. Trail &amp; Departure
+                    </span>
+                  </div>
                   {activeTrekPriceLabel && (
-                    <span className={`font-bold ${isCitizenRate ? 'text-[#E08828]' : 'text-blue-600 text-[10px]'}`}>
+                    <span className={`font-bold text-xs shrink-0 ${isCitizenRate ? 'text-[#C86B1A]' : 'text-[#2B6CB0] text-[11px]'}`}>
                       {activeTrekPriceLabel}
                     </span>
                   )}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {!isAdminProxy && (
+                  <p className="text-[11px] text-[#665F56] leading-relaxed">
+                    You&apos;re invited to join the trail team. Confirm your selected route and departure date below.
+                  </p>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[#78716C] mb-1">
+                    <label className="block text-[11px] font-semibold text-[#5A534A] mb-1">
                       Trek / Route *
                     </label>
                     <select
@@ -988,7 +1053,7 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                       value={selectedTrekId}
                       onChange={handleTrekChange}
                       required
-                      className="w-full px-2.5 py-1.5 text-xs border border-[#D6D3CD] rounded-lg bg-[#FAF9F6] text-[#1F1F1F] font-medium focus:outline-none focus:ring-1 focus:ring-[#7ABA42] focus:bg-white"
+                      className="w-full px-3 py-2 text-xs border border-[#D4CCB9] rounded-xl bg-[#FAF7F1] text-[#1F1F1F] font-medium focus:outline-none focus:border-[#5C942D] focus:ring-2 focus:ring-[#7ABA42]/20 focus:bg-white transition-colors"
                     >
                       {availableTreks.map((t) => (
                         <option key={t.id} value={t.id}>
@@ -999,8 +1064,8 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[#78716C] mb-1">
-                      Date *
+                    <label className="block text-[11px] font-semibold text-[#5A534A] mb-1">
+                      Departure Date *
                     </label>
                     <input
                       type="text"
@@ -1009,30 +1074,32 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                       onChange={(e) => setSelectedDate(e.target.value)}
                       required
                       placeholder="e.g. 28 March 2026"
-                      className="w-full px-2.5 py-1.5 text-xs border border-[#D6D3CD] rounded-lg bg-[#FAF9F6] text-[#1F1F1F] font-medium focus:outline-none focus:ring-1 focus:ring-[#7ABA42] focus:bg-white"
+                      className="w-full px-3 py-2 text-xs border border-[#D4CCB9] rounded-xl bg-[#FAF7F1] text-[#1F1F1F] font-medium focus:outline-none focus:border-[#5C942D] focus:ring-2 focus:ring-[#7ABA42]/20 focus:bg-white transition-colors"
                     />
                   </div>
                 </div>
               </div>
 
-              {/* 2. Primary Hiker Information */}
-              <div className="bg-white border border-[#EBE7E1] rounded-xl p-3 shadow-2xs space-y-2.5">
-                <div className="flex items-center justify-between text-[11px] font-semibold text-[#2B6CB0] border-b border-[#F5F2EC] pb-1.5">
-                  <span className="flex items-center gap-1">
-                    <User className="w-3.5 h-3.5" /> Primary Hiker Details
+              {/* 02. Primary Hiker & Trail Companions */}
+              <div className="bg-white border border-[#E2DACD] rounded-2xl p-3.5 sm:p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2 border-b border-[#EFEAE0] pb-2.5">
+                  <span className="flex items-center gap-2 text-xs font-bold text-[#1F2D22]">
+                    <User className="w-4 h-4 text-[#5C942D]" />
+                    <span>02. Hiker &amp; Companions</span>
                   </span>
                   {isAutoFilled ? (
-                    <span className="flex items-center gap-1 text-[10px] text-[#7ABA42] bg-[#EEF8E7] px-2 py-0.5 rounded-full font-bold animate-pulse">
-                      <Sparkles className="w-3 h-3 text-[#7ABA42]" /> Prefilled from previous trek
+                    <span className="flex items-center gap-1 text-[11px] text-[#4F8330] font-semibold">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-[#5C942D]" />
+                      <span>Prefilled from past trek</span>
                     </span>
                   ) : (
-                    <span className="text-[10px] text-[#A8A29E] font-normal">* Required</span>
+                    <span className="text-[11px] text-[#8B8378]">* Required fields</span>
                   )}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[#78716C] mb-1">
+                    <label className="block text-[11px] font-semibold text-[#5A534A] mb-1">
                       Full Name *
                     </label>
                     <input
@@ -1043,12 +1110,12 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
                       placeholder="e.g. Arjun Koirala"
-                      className="w-full px-2.5 py-1.5 text-xs border border-[#D6D3CD] rounded-lg bg-[#FAF9F6] text-[#1F1F1F] focus:outline-none focus:ring-1 focus:ring-[#7ABA42] focus:bg-white"
+                      className="w-full px-3 py-2 text-xs border border-[#D4CCB9] rounded-xl bg-[#FAF7F1] text-[#1F1F1F] focus:outline-none focus:border-[#5C942D] focus:ring-2 focus:ring-[#7ABA42]/20 focus:bg-white transition-colors"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[#78716C] mb-1">
+                    <label className="block text-[11px] font-semibold text-[#5A534A] mb-1">
                       Phone Number *
                     </label>
                     <input
@@ -1059,25 +1126,25 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                       value={phone}
                       onChange={(e) => handlePhoneChange(e.target.value)}
                       placeholder="e.g. 98XXXXXXXX"
-                      className="w-full px-2.5 py-1.5 text-xs border border-[#D6D3CD] rounded-lg bg-[#FAF9F6] text-[#1F1F1F] focus:outline-none focus:ring-1 focus:ring-[#7ABA42] focus:bg-white"
+                      className="w-full px-3 py-2 text-xs border border-[#D4CCB9] rounded-xl bg-[#FAF7F1] text-[#1F1F1F] focus:outline-none focus:border-[#5C942D] focus:ring-2 focus:ring-[#7ABA42]/20 focus:bg-white transition-colors"
                     />
                     {matchedHiker && (
-                      <div className="mt-1.5 px-2.5 py-1.5 bg-emerald-50 border border-emerald-200 rounded-lg text-[10.5px] font-bold text-emerald-800 flex items-center justify-between animate-in fade-in slide-in-from-top-1">
+                      <div className="mt-1.5 px-2.5 py-1.5 bg-[#EFF7E9] border border-[#C9E2B6] rounded-lg text-[11px] font-semibold text-[#2E5420] flex items-center justify-between gap-2 animate-in fade-in slide-in-from-top-1">
                         <div className="flex items-center gap-1.5 truncate">
-                          <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          <CheckCircle2 className="w-3.5 h-3.5 text-[#5C942D] shrink-0" />
                           <span className="truncate">
-                            Past hiker found: <strong>{matchedHiker.name}</strong> (Auto-filled)
+                            Returning hiker: <strong>{matchedHiker.name}</strong>
                           </span>
                         </div>
-                        <span className="text-[8.5px] uppercase tracking-wider px-1.5 py-0.5 bg-emerald-200 text-emerald-900 rounded font-black shrink-0">
-                          Matched
+                        <span className="text-[10px] font-bold text-[#4F8330] shrink-0">
+                          Auto-filled
                         </span>
                       </div>
                     )}
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[#78716C] mb-1">
+                    <label className="block text-[11px] font-semibold text-[#5A534A] mb-1">
                       Email Address *
                     </label>
                     <input
@@ -1088,12 +1155,12 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="arjun@example.com"
-                      className="w-full px-2.5 py-1.5 text-xs border border-[#D6D3CD] rounded-lg bg-[#FAF9F6] text-[#1F1F1F] focus:outline-none focus:ring-1 focus:ring-[#7ABA42] focus:bg-white"
+                      className="w-full px-3 py-2 text-xs border border-[#D4CCB9] rounded-xl bg-[#FAF7F1] text-[#1F1F1F] focus:outline-none focus:border-[#5C942D] focus:ring-2 focus:ring-[#7ABA42]/20 focus:bg-white transition-colors"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[#78716C] mb-1">
+                    <label className="block text-[11px] font-semibold text-[#5A534A] mb-1">
                       Emergency Contact
                     </label>
                     <input
@@ -1103,12 +1170,12 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                       value={emergencyContact}
                       onChange={(e) => setEmergencyContact(e.target.value)}
                       placeholder="Backup Phone (Family/Friend)"
-                      className="w-full px-2.5 py-1.5 text-xs border border-[#D6D3CD] rounded-lg bg-[#FAF9F6] text-[#1F1F1F] focus:outline-none focus:ring-1 focus:ring-[#7ABA42] focus:bg-white"
+                      className="w-full px-3 py-2 text-xs border border-[#D4CCB9] rounded-xl bg-[#FAF7F1] text-[#1F1F1F] focus:outline-none focus:border-[#5C942D] focus:ring-2 focus:ring-[#7ABA42]/20 focus:bg-white transition-colors"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[#78716C] mb-1">
+                    <label className="block text-[11px] font-semibold text-[#5A534A] mb-1">
                       WhatsApp (if different)
                     </label>
                     <input
@@ -1118,12 +1185,12 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                       value={whatsapp}
                       onChange={(e) => setWhatsapp(e.target.value)}
                       placeholder="Same as phone if blank"
-                      className="w-full px-2.5 py-1.5 text-xs border border-[#D6D3CD] rounded-lg bg-[#FAF9F6] text-[#1F1F1F] focus:outline-none focus:ring-1 focus:ring-[#7ABA42] focus:bg-white"
+                      className="w-full px-3 py-2 text-xs border border-[#D4CCB9] rounded-xl bg-[#FAF7F1] text-[#1F1F1F] focus:outline-none focus:border-[#5C942D] focus:ring-2 focus:ring-[#7ABA42]/20 focus:bg-white transition-colors"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[#78716C] mb-1">
+                    <label className="block text-[11px] font-semibold text-[#5A534A] mb-1">
                       Profession / Field
                     </label>
                     <input
@@ -1133,23 +1200,23 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                       value={profession}
                       onChange={(e) => setProfession(e.target.value)}
                       placeholder="e.g. Student, Engineer"
-                      className="w-full px-2.5 py-1.5 text-xs border border-[#D6D3CD] rounded-lg bg-[#FAF9F6] text-[#1F1F1F] focus:outline-none focus:ring-1 focus:ring-[#7ABA42] focus:bg-white"
+                      className="w-full px-3 py-2 text-xs border border-[#D4CCB9] rounded-xl bg-[#FAF7F1] text-[#1F1F1F] focus:outline-none focus:border-[#5C942D] focus:ring-2 focus:ring-[#7ABA42]/20 focus:bg-white transition-colors"
                     />
                   </div>
                 </div>
 
                 {/* Demographics & Solo/Group Compact Row */}
-                <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#F5F2EC]">
+                <div className="grid grid-cols-3 gap-2 pt-2.5 border-t border-[#EFEAE0]">
                   <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[#78716C] mb-1">
-                      Type
+                    <label className="block text-[11px] font-semibold text-[#5A534A] mb-1">
+                      Party
                     </label>
-                    <div className="flex bg-[#FAF9F6] p-0.5 rounded-lg border border-[#D6D3CD]">
+                    <div className="flex bg-[#FAF7F1] p-0.5 rounded-xl border border-[#D4CCB9]">
                       <button
                         type="button"
                         onClick={() => setIsGroup('Solo')}
-                        className={`flex-1 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
-                          isGroup === 'Solo' ? 'bg-[#7ABA42] text-white shadow-2xs' : 'text-[#78716C]'
+                        className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                          isGroup === 'Solo' ? 'bg-[#2C4533] text-white shadow-2xs' : 'text-[#6E675F] hover:text-[#1F1F1F]'
                         }`}
                       >
                         Solo
@@ -1157,8 +1224,8 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setIsGroup('Group')}
-                        className={`flex-1 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
-                          isGroup === 'Group' ? 'bg-[#7ABA42] text-white shadow-2xs' : 'text-[#78716C]'
+                        className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                          isGroup === 'Group' ? 'bg-[#2C4533] text-white shadow-2xs' : 'text-[#6E675F] hover:text-[#1F1F1F]'
                         }`}
                       >
                         Group
@@ -1167,15 +1234,15 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[#78716C] mb-1">
-                      Age
+                    <label className="block text-[11px] font-semibold text-[#5A534A] mb-1">
+                      Age Group
                     </label>
                     <select
                       id="ageGroup"
                       name="ageGroup"
                       value={ageGroup}
                       onChange={(e) => setAgeGroup(e.target.value)}
-                      className="w-full px-2 py-1 text-xs border border-[#D6D3CD] rounded-lg bg-[#FAF9F6] text-[#1F1F1F] focus:outline-none focus:ring-1 focus:ring-[#7ABA42]"
+                      className="w-full px-2.5 py-1.5 text-xs border border-[#D4CCB9] rounded-xl bg-[#FAF7F1] text-[#1F1F1F] focus:outline-none focus:border-[#5C942D]"
                     >
                       {ageOptions.map((opt) => (
                         <option key={opt} value={opt}>
@@ -1186,7 +1253,7 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[#78716C] mb-1">
+                    <label className="block text-[11px] font-semibold text-[#5A534A] mb-1">
                       Gender *
                     </label>
                     <select
@@ -1195,7 +1262,7 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                       required
                       value={gender}
                       onChange={(e) => setGender(e.target.value)}
-                      className="w-full px-2 py-1 text-xs border border-[#D6D3CD] rounded-lg bg-[#FAF9F6] text-[#1F1F1F] focus:outline-none focus:ring-1 focus:ring-[#7ABA42]"
+                      className="w-full px-2.5 py-1.5 text-xs border border-[#D4CCB9] rounded-xl bg-[#FAF7F1] text-[#1F1F1F] focus:outline-none focus:border-[#5C942D]"
                     >
                       {genderOptions.map((g) => (
                         <option key={g} value={g}>
@@ -1207,34 +1274,34 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                 </div>
 
                 {/* Team Members Expansion */}
-                <div className="pt-2 border-t border-[#F5F2EC]">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-[#1F1F1F] flex items-center gap-1">
+                <div className="pt-2.5 border-t border-[#EFEAE0]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-[#1F2D22] flex items-center gap-1.5">
                       <Users className="w-3.5 h-3.5 text-[#5C942D]" />
-                      Group Companions {teamMembers.length > 0 && `(${teamMembers.length})`}
+                      <span>Trail Companions {teamMembers.length > 0 && `(${teamMembers.length})`}</span>
                     </span>
                     <button
                       type="button"
                       onClick={handleAddTeamMember}
-                      className="px-2 py-1 text-[11px] font-bold text-[#E08828] bg-[#FFF8EE] border border-[#FCD399] rounded-lg hover:bg-[#E08828] hover:text-white transition-all cursor-pointer"
+                      className="px-3 py-1.5 text-[11px] font-bold text-[#C86B1A] bg-[#FFF7EC] border border-[#F3C88B] rounded-lg hover:bg-[#E08828] hover:text-white hover:border-[#E08828] transition-all cursor-pointer whitespace-nowrap shrink-0"
                     >
                       + Add Hiker
                     </button>
                   </div>
 
                   {teamMembers.length > 0 && (
-                    <div className="mt-2 space-y-2">
+                    <div className="mt-2.5 space-y-2">
                       {teamMembers.map((tm, idx) => (
                         <div
                           key={idx}
-                          className="p-2 bg-[#FAF9F6] border border-[#EBE7E1] rounded-lg space-y-1.5"
+                          className="p-2.5 bg-[#FAF7F1] border border-[#E2DACD] rounded-xl space-y-2"
                         >
-                          <div className="flex items-center justify-between text-[11px] font-bold text-[#78716C]">
-                            <span>Companion #{idx + 1}</span>
+                          <div className="flex items-center justify-between text-[11px] font-bold text-[#6E675F]">
+                            <span>Companion {idx + 1}</span>
                             <button
                               type="button"
                               onClick={() => handleRemoveTeamMember(idx)}
-                              className="text-rose-600 hover:text-rose-800 p-0.5 cursor-pointer"
+                              className="text-rose-600 hover:text-rose-800 p-1 cursor-pointer"
                               title="Remove"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -1248,7 +1315,7 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                               required
                               value={tm.full_name}
                               onChange={(e) => handleUpdateTeamMember(idx, 'full_name', e.target.value)}
-                              className="px-2 py-1 text-xs border border-[#D6D3CD] rounded bg-white"
+                              className="px-2.5 py-1.5 text-xs border border-[#D4CCB9] rounded-lg bg-white"
                             />
                             <input
                               type="tel"
@@ -1256,12 +1323,12 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                               required
                               value={tm.phone || ''}
                               onChange={(e) => handleUpdateTeamMember(idx, 'phone', e.target.value)}
-                              className="px-2 py-1 text-xs border border-[#D6D3CD] rounded bg-white"
+                              className="px-2.5 py-1.5 text-xs border border-[#D4CCB9] rounded-lg bg-white"
                             />
                             <select
                               value={tm.age_group || '20-30'}
                               onChange={(e) => handleUpdateTeamMember(idx, 'age_group', e.target.value)}
-                              className="px-1.5 py-1 text-xs border border-[#D6D3CD] rounded bg-white"
+                              className="px-2 py-1.5 text-xs border border-[#D4CCB9] rounded-lg bg-white"
                             >
                               {ageOptions.map((opt) => (
                                 <option key={opt} value={opt}>
@@ -1272,7 +1339,7 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                             <select
                               value={tm.gender}
                               onChange={(e) => handleUpdateTeamMember(idx, 'gender', e.target.value)}
-                              className="px-1.5 py-1 text-xs border border-[#D6D3CD] rounded bg-white"
+                              className="px-2 py-1.5 text-xs border border-[#D4CCB9] rounded-lg bg-white"
                             >
                               {genderOptions.map((g) => (
                                 <option key={g} value={g}>
@@ -1288,25 +1355,26 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                 </div>
               </div>
 
-              {/* 3. Health & Fitness */}
-              <div className="bg-white border border-[#EBE7E1] rounded-xl p-3 shadow-2xs space-y-2">
-                <div className="flex items-center justify-between text-[11px] font-semibold text-[#2B6CB0] border-b border-[#F5F2EC] pb-1.5">
-                  <span className="flex items-center gap-1">
-                    <Heart className="w-3.5 h-3.5 text-rose-500" /> Health & Fitness
+              {/* 03. Trail Readiness & Fitness */}
+              <div className="bg-white border border-[#E2DACD] rounded-2xl p-3.5 sm:p-4 space-y-3">
+                <div className="flex items-center justify-between border-b border-[#EFEAE0] pb-2.5">
+                  <span className="flex items-center gap-2 text-xs font-bold text-[#1F2D22]">
+                    <Heart className="w-4 h-4 text-rose-500" />
+                    <span>03. Trail Readiness &amp; Health</span>
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-center">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-center">
                   <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-[#78716C] mb-1">
+                    <label className="block text-[11px] font-semibold text-[#5A534A] mb-1">
                       Any Medical Conditions?
                     </label>
-                    <div className="flex bg-[#FAF9F6] p-0.5 rounded-lg border border-[#D6D3CD] w-36">
+                    <div className="flex bg-[#FAF7F1] p-0.5 rounded-xl border border-[#D4CCB9] w-36">
                       <button
                         type="button"
                         onClick={() => setHasMedical('No')}
-                        className={`flex-1 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
-                          hasMedical === 'No' ? 'bg-[#7ABA42] text-white shadow-2xs' : 'text-[#78716C]'
+                        className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                          hasMedical === 'No' ? 'bg-[#2C4533] text-white shadow-2xs' : 'text-[#6E675F]'
                         }`}
                       >
                         No
@@ -1314,8 +1382,8 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setHasMedical('Yes')}
-                        className={`flex-1 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
-                          hasMedical === 'Yes' ? 'bg-rose-500 text-white shadow-2xs' : 'text-[#78716C]'
+                        className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                          hasMedical === 'Yes' ? 'bg-rose-600 text-white shadow-2xs' : 'text-[#6E675F]'
                         }`}
                       >
                         Yes
@@ -1325,7 +1393,7 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
 
                   {hasMedical === 'Yes' ? (
                     <div>
-                      <label className="block text-[10px] font-bold uppercase tracking-wider text-[#78716C] mb-1">
+                      <label className="block text-[11px] font-semibold text-[#5A534A] mb-1">
                         Condition Details *
                       </label>
                       <input
@@ -1335,12 +1403,12 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                         value={specifyMedical}
                         onChange={(e) => setSpecifyMedical(e.target.value)}
                         placeholder="e.g. Asthma, Knee pain, Allergy"
-                        className="w-full px-2.5 py-1.5 text-xs border border-[#D6D3CD] rounded-lg bg-[#FAF9F6] text-[#1F1F1F] focus:outline-none focus:ring-1 focus:ring-rose-500 focus:bg-white"
+                        className="w-full px-3 py-2 text-xs border border-[#D4CCB9] rounded-xl bg-[#FAF7F1] text-[#1F1F1F] focus:outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 focus:bg-white transition-colors"
                       />
                     </div>
                   ) : (
                     <div>
-                      <label className="block text-[10px] font-bold uppercase tracking-wider text-[#78716C] mb-1">
+                      <label className="block text-[11px] font-semibold text-[#5A534A] mb-1">
                         Recent Treks / Hikes
                       </label>
                       <input
@@ -1350,34 +1418,35 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                         value={recentHikes}
                         onChange={(e) => setRecentHikes(e.target.value)}
                         placeholder="e.g. Nagarkot, Poon Hill"
-                        className="w-full px-2.5 py-1.5 text-xs border border-[#D6D3CD] rounded-lg bg-[#FAF9F6] text-[#1F1F1F] focus:outline-none focus:ring-1 focus:ring-[#7ABA42] focus:bg-white"
+                        className="w-full px-3 py-2 text-xs border border-[#D4CCB9] rounded-xl bg-[#FAF7F1] text-[#1F1F1F] focus:outline-none focus:border-[#5C942D] focus:ring-2 focus:ring-[#7ABA42]/20 focus:bg-white transition-colors"
                       />
                     </div>
                   )}
                 </div>
               </div>
 
-              {/* 4. Safety Agreement & Preferences */}
-              <div className="bg-white border border-[#EBE7E1] rounded-xl p-3 shadow-2xs space-y-2.5">
-                <div className="flex items-center justify-between text-[11px] font-semibold text-[#2B6CB0] border-b border-[#F5F2EC] pb-1.5">
-                  <span className="flex items-center gap-1">
-                    <Shield className="w-3.5 h-3.5 text-[#5C942D]" /> {isOvernight2D1N ? 'Trail Preferences & Safety' : 'Safety Agreement & Rules'}
+              {/* 04. Safety Pledge & Preferences */}
+              <div className="bg-white border border-[#E2DACD] rounded-2xl p-3.5 sm:p-4 space-y-3">
+                <div className="flex items-center justify-between border-b border-[#EFEAE0] pb-2.5">
+                  <span className="flex items-center gap-2 text-xs font-bold text-[#1F2D22]">
+                    <Shield className="w-4 h-4 text-[#5C942D]" />
+                    <span>{isOvernight2D1N ? '04. Trail Preferences & Safety' : '04. Safety Pledge & Notes'}</span>
                   </span>
                 </div>
 
                 {/* Trail Preferences: Guide Mode & Transport (only for overnight hikes where DAYS = 2D 1N) */}
                 {isOvernight2D1N && (
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-2 gap-2.5">
                     <div>
-                      <label className="block text-[10px] font-bold uppercase tracking-wider text-[#78716C] mb-1">
+                      <label className="block text-[11px] font-semibold text-[#5A534A] mb-1">
                         Guide Mode
                       </label>
-                      <div className="flex bg-[#FAF9F6] p-0.5 rounded-lg border border-[#D6D3CD]">
+                      <div className="flex bg-[#FAF7F1] p-0.5 rounded-xl border border-[#D4CCB9]">
                         <button
                           type="button"
                           onClick={() => setGuidePreference('Guided')}
-                          className={`flex-1 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
-                            guidePreference === 'Guided' ? 'bg-[#7ABA42] text-white shadow-2xs' : 'text-[#78716C]'
+                          className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                            guidePreference === 'Guided' ? 'bg-[#2C4533] text-white shadow-2xs' : 'text-[#6E675F]'
                           }`}
                         >
                           Guided
@@ -1385,8 +1454,8 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                         <button
                           type="button"
                           onClick={() => setGuidePreference('Unguided')}
-                          className={`flex-1 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
-                            guidePreference === 'Unguided' ? 'bg-[#78716C] text-white shadow-2xs' : 'text-[#78716C]'
+                          className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                            guidePreference === 'Unguided' ? 'bg-[#6E675F] text-white shadow-2xs' : 'text-[#6E675F]'
                           }`}
                         >
                           Unguided
@@ -1395,15 +1464,15 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                     </div>
 
                     <div>
-                      <label className="block text-[10px] font-bold uppercase tracking-wider text-[#78716C] mb-1">
+                      <label className="block text-[11px] font-semibold text-[#5A534A] mb-1">
                         Transport
                       </label>
-                      <div className="flex bg-[#FAF9F6] p-0.5 rounded-lg border border-[#D6D3CD]">
+                      <div className="flex bg-[#FAF7F1] p-0.5 rounded-xl border border-[#D4CCB9]">
                         <button
                           type="button"
                           onClick={() => setTransportPreference('Bus')}
-                          className={`flex-1 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
-                            transportPreference === 'Bus' ? 'bg-[#7ABA42] text-white shadow-2xs' : 'text-[#78716C]'
+                          className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                            transportPreference === 'Bus' ? 'bg-[#2C4533] text-white shadow-2xs' : 'text-[#6E675F]'
                           }`}
                         >
                           Bus
@@ -1411,8 +1480,8 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                         <button
                           type="button"
                           onClick={() => setTransportPreference('Jeep')}
-                          className={`flex-1 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
-                            transportPreference === 'Jeep' ? 'bg-[#7ABA42] text-white shadow-2xs' : 'text-[#78716C]'
+                          className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                            transportPreference === 'Jeep' ? 'bg-[#2C4533] text-white shadow-2xs' : 'text-[#6E675F]'
                           }`}
                         >
                           Jeep
@@ -1423,17 +1492,17 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                 )}
 
                 {/* Safety Rules Check */}
-                <div className={`${isOvernight2D1N ? 'pt-2 border-t border-[#F5F2EC]' : ''} flex items-center justify-between`}>
-                  <label className="flex items-center gap-2 cursor-pointer">
+                <div className={`${isOvernight2D1N ? 'pt-2.5 border-t border-[#EFEAE0]' : ''} flex items-center justify-between gap-2`}>
+                  <label className="flex items-center gap-2.5 cursor-pointer min-h-[36px]">
                     <input
                       type="checkbox"
                       checked={agreeRules === 'Yes'}
                       onChange={(e) => setAgreeRules(e.target.checked ? 'Yes' : 'No')}
                       required
-                      className="w-4 h-4 rounded text-[#7ABA42] focus:ring-[#7ABA42] border-[#D6D3CD] cursor-pointer"
+                      className="w-4 h-4 rounded text-[#5C942D] focus:ring-[#5C942D] border-[#D4CCB9] cursor-pointer"
                     />
-                    <span className="text-[11px] font-semibold text-[#1F1F1F]">
-                      I accept safety guidelines & club rules *
+                    <span className="text-xs font-semibold text-[#1F1F1F]">
+                      I accept safety guidelines &amp; club rules *
                     </span>
                   </label>
                   <button
@@ -1445,7 +1514,7 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                         window.dispatchEvent(new CustomEvent('wnw-navigate-tab', { detail: { tab: 'info', target: 'safety_policy' } }));
                       }
                     }}
-                    className="text-[#E08828] hover:text-[#C86B1A] hover:underline text-[10px] font-bold"
+                    className="text-[#C86B1A] hover:text-[#A8530E] hover:underline text-[11px] font-bold whitespace-nowrap shrink-0"
                   >
                     Rules Policy ↗
                   </button>
@@ -1459,17 +1528,17 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                   value={suggestions}
                   onChange={(e) => setSuggestions(e.target.value)}
                   placeholder="Notes / Dietary requests (optional)"
-                  className="w-full px-2.5 py-1.5 text-xs border border-[#EBE7E1] rounded-lg bg-[#FAF9F6] text-[#1F1F1F] focus:outline-none focus:ring-1 focus:ring-[#7ABA42] focus:bg-white"
+                  className="w-full px-3 py-2 text-xs border border-[#E2DACD] rounded-xl bg-[#FAF7F1] text-[#1F1F1F] focus:outline-none focus:border-[#5C942D] focus:ring-2 focus:ring-[#7ABA42]/20 focus:bg-white transition-colors"
                 />
               </div>
 
               {/* Submit CTA */}
-              <div className="pt-1 space-y-1.5">
+              <div className="pt-1 space-y-2">
                 <button
                   type="submit"
                   id="reviewBtn"
                   disabled={verifyingEmail}
-                  className="w-full min-h-[44px] py-2.5 px-3 sm:px-6 bg-[#7ABA42] hover:bg-[#6AA437] text-white font-bold rounded-xl text-sm transition-all shadow-sm active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+                  className="w-full min-h-[46px] py-3 px-4 sm:px-6 bg-[#FC4C02] hover:bg-[#E03E00] text-white font-bold rounded-xl text-sm transition-all shadow-sm active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-wait"
                 >
                   {verifyingEmail ? (
                     <>
@@ -1478,215 +1547,217 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                     </>
                   ) : (
                     <>
-                      <span>Review & Confirm Registration</span>
+                      <span>Review &amp; Confirm Registration</span>
                       <ChevronRight className="w-4 h-4" />
                     </>
                   )}
                 </button>
-                <p className="text-[10px] text-[#A8A29E] text-center">
-                  Instant registration linked with WhatsApp coordination group.
+                <p className="text-[11px] text-[#7D756B] text-center">
+                  Instant spot confirmation · Linked with trail coordination group
                 </p>
               </div>
             </form>
           ) : (
-            /* ===== CLEAN REVIEW VIEW ===== */
-            <div className="space-y-3.5">
-              <div className="bg-white border border-[#EBE7E1] rounded-xl p-3.5 shadow-2xs space-y-3">
-                <div className="flex items-center justify-between border-b border-[#F5F2EC] pb-2">
-                  <div className="flex items-center gap-1.5 font-bold text-sm text-[#1F1F1F]">
-                    <CheckCircle2 className="w-4 h-4 text-[#7ABA42]" />
-                    <span>Verify Registration Details</span>
+            /* ===== EXPEDITION TRAIL PASS REVIEW VIEW ===== */
+            <div className="space-y-4">
+              <div className="bg-[#FFFDF9] border border-[#E2DACD] rounded-2xl overflow-hidden">
+                <div className="bg-[#223628] text-white px-4 py-3 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 font-bold text-xs sm:text-sm">
+                    <Compass className="w-4 h-4 text-[#E08828]" />
+                    <span className="font-editorial tracking-wide">Trail Pass Summary</span>
                   </div>
-                  <span className="px-2 py-0.5 rounded-full bg-[#7ABA42]/10 text-[#5C942D] text-[10px] font-bold">
-                    {isGroup === 'Group' ? `Group (${teamMembers.length + 1})` : 'Solo Hiker'}
+                  <span className="text-[11px] font-semibold text-[#F3C88B]">
+                    {isGroup === 'Group' ? `Group (${teamMembers.length + 1} Hikers)` : 'Solo Hiker'}
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs divide-y-0">
-                  {/* Event & Date */}
-                  <div className="col-span-2 bg-[#FAF9F6] p-2.5 rounded-lg border border-[#EBE7E1]">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#78716C] block">
-                      Trek / Route & Date
+                <div className="p-3.5 sm:p-4 space-y-3">
+                  {/* Event & Date Ticket Strip */}
+                  <div className="pb-3 border-b border-dashed border-[#DFD7C8]">
+                    <span className="text-[11px] font-semibold text-[#78716C] block">
+                      Selected Route &amp; Departure
                     </span>
-                    <span className="font-bold text-[#1F1F1F] text-sm block">
-                      {activeTrek?.hike_number ? `#${activeTrek.hike_number} - ` : ''}
+                    <span className="font-editorial font-bold text-[#1F2D22] text-base block mt-0.5">
+                      {activeTrek?.hike_number ? `#${activeTrek.hike_number} · ` : ''}
                       {activeTrek?.name || 'Selected Trek'}
                     </span>
-                    <div className="flex items-center gap-2 mt-0.5 text-xs">
-                      <span className="text-[#5C942D] font-semibold">{selectedDate || 'Date not specified'}</span>
+                    <div className="flex flex-wrap items-center gap-2 mt-1 text-xs">
+                      <span className="text-[#4F8330] font-semibold">{selectedDate || 'Date not specified'}</span>
                       {activeTrek?.days && (
                         <>
-                          <span className="text-[#D6D3CD]">•</span>
-                          <span className="text-[#78716C] font-medium">{activeTrek.days}</span>
+                          <span className="text-[#D6D3CD]" aria-hidden="true">·</span>
+                          <span className="text-[#6E675F] font-medium">{activeTrek.days}</span>
                         </>
                       )}
                       {activeTrekPriceLabel && (
                         <>
-                          <span className="text-[#D6D3CD]">•</span>
-                          <span className={`font-bold ${isCitizenRate ? 'text-[#E08828]' : 'text-blue-600'}`}>{activeTrekPriceLabel}</span>
+                          <span className="text-[#D6D3CD]" aria-hidden="true">·</span>
+                          <span className={`font-bold ${isCitizenRate ? 'text-[#C86B1A]' : 'text-[#2B6CB0]'}`}>{activeTrekPriceLabel}</span>
                         </>
                       )}
                     </div>
                   </div>
 
-                  {/* Primary Hiker */}
-                  <div className="py-1">
-                    <span className="text-[10px] text-[#78716C] block font-bold uppercase tracking-wider">
-                      Primary Hiker
-                    </span>
-                    <span className="font-semibold text-[#1F1F1F]">{fullName || '(Not Provided)'}</span>
-                  </div>
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-2.5 text-xs">
+                    {/* Primary Hiker */}
+                    <div>
+                      <span className="text-[11px] text-[#78716C] block font-medium">
+                        Primary Hiker
+                      </span>
+                      <span className="font-bold text-[#1F1F1F]">{fullName || '(Not Provided)'}</span>
+                    </div>
 
-                  {/* Phone */}
-                  <div className="py-1">
-                    <span className="text-[10px] text-[#78716C] block font-bold uppercase tracking-wider">
-                      Phone Number
-                    </span>
-                    <span className="font-semibold text-[#1F1F1F]">{phone || '(Not Provided)'}</span>
-                  </div>
+                    {/* Phone */}
+                    <div>
+                      <span className="text-[11px] text-[#78716C] block font-medium">
+                        Phone Number
+                      </span>
+                      <span className="font-bold text-[#1F1F1F] tabular-nums">{phone || '(Not Provided)'}</span>
+                    </div>
 
-                  {/* Email */}
-                  <div className="py-1">
-                    <span className="text-[10px] text-[#78716C] block font-bold uppercase tracking-wider">
-                      Email Address
-                    </span>
-                    <span className="font-medium text-[#1F1F1F] truncate block">{email || '(Not Provided)'}</span>
-                  </div>
+                    {/* Email */}
+                    <div>
+                      <span className="text-[11px] text-[#78716C] block font-medium">
+                        Email Address
+                      </span>
+                      <span className="font-medium text-[#1F1F1F] truncate block">{email || '(Not Provided)'}</span>
+                    </div>
 
-                  {/* WhatsApp */}
-                  <div className="py-1">
-                    <span className="text-[10px] text-[#78716C] block font-bold uppercase tracking-wider">
-                      WhatsApp Number
-                    </span>
-                    <span className="font-medium text-[#1F1F1F]">
-                      {whatsapp.trim() ? whatsapp : phone.trim() ? `${phone} (Same as Phone)` : '(Not Provided)'}
-                    </span>
-                  </div>
+                    {/* WhatsApp */}
+                    <div>
+                      <span className="text-[11px] text-[#78716C] block font-medium">
+                        WhatsApp Number
+                      </span>
+                      <span className="font-medium text-[#1F1F1F] tabular-nums">
+                        {whatsapp.trim() ? whatsapp : phone.trim() ? `${phone} (Same as Phone)` : '(Not Provided)'}
+                      </span>
+                    </div>
 
-                  {/* Emergency Contact */}
-                  <div className="py-1">
-                    <span className="text-[10px] text-[#78716C] block font-bold uppercase tracking-wider">
-                      Emergency Backup Contact
-                    </span>
-                    <span className={`font-medium ${emergencyContact.trim() ? 'text-[#1F1F1F]' : 'text-[#A8A29E] italic'}`}>
-                      {emergencyContact.trim() || 'None provided'}
-                    </span>
-                  </div>
+                    {/* Emergency Contact */}
+                    <div>
+                      <span className="text-[11px] text-[#78716C] block font-medium">
+                        Emergency Backup
+                      </span>
+                      <span className={`font-medium ${emergencyContact.trim() ? 'text-[#1F1F1F]' : 'text-[#9C948A] italic'}`}>
+                        {emergencyContact.trim() || 'None provided'}
+                      </span>
+                    </div>
 
-                  {/* Profession */}
-                  <div className="py-1">
-                    <span className="text-[10px] text-[#78716C] block font-bold uppercase tracking-wider">
-                      Profession / Field
-                    </span>
-                    <span className={`font-medium ${profession.trim() ? 'text-[#1F1F1F]' : 'text-[#A8A29E] italic'}`}>
-                      {profession.trim() || 'None specified'}
-                    </span>
-                  </div>
+                    {/* Profession */}
+                    <div>
+                      <span className="text-[11px] text-[#78716C] block font-medium">
+                        Profession / Field
+                      </span>
+                      <span className={`font-medium ${profession.trim() ? 'text-[#1F1F1F]' : 'text-[#9C948A] italic'}`}>
+                        {profession.trim() || 'None specified'}
+                      </span>
+                    </div>
 
-                  {/* Demographics & Group Type */}
-                  <div className="py-1">
-                    <span className="text-[10px] text-[#78716C] block font-bold uppercase tracking-wider">
-                      Demographics & Type
-                    </span>
-                    <span className="font-medium text-[#1F1F1F]">
-                      {gender || 'Not specified'} • {ageGroup || 'Not specified'} • {isGroup}
-                    </span>
-                  </div>
-
-                  {/* Guide & Transport Mode (shown only for overnight 2D 1N hikes) */}
-                  {isOvernight2D1N && (
-                    <div className="py-1">
-                      <span className="text-[10px] text-[#78716C] block font-bold uppercase tracking-wider">
-                        Guide & Transport Mode
+                    {/* Demographics & Group Type */}
+                    <div>
+                      <span className="text-[11px] text-[#78716C] block font-medium">
+                        Party &amp; Profile
                       </span>
                       <span className="font-medium text-[#1F1F1F]">
-                        {guidePreference} Mode • {transportPreference}
+                        {gender || 'Not specified'} · {ageGroup || 'Not specified'} · {isGroup}
                       </span>
                     </div>
-                  )}
 
-                  {/* Medical Condition & Past Hikes */}
-                  <div className="py-1">
-                    <span className="text-[10px] text-[#78716C] block font-bold uppercase tracking-wider">
-                      Medical Conditions
-                    </span>
-                    <span className="font-medium text-[#1F1F1F]">
-                      {hasMedical === 'Yes'
-                        ? `Yes: ${specifyMedical.trim() || 'Condition details not specified'}`
-                        : 'No known conditions'}
-                    </span>
-                  </div>
+                    {/* Guide & Transport Mode (shown only for overnight 2D 1N hikes) */}
+                    {isOvernight2D1N && (
+                      <div>
+                        <span className="text-[11px] text-[#78716C] block font-medium">
+                          Guide &amp; Transport
+                        </span>
+                        <span className="font-medium text-[#1F1F1F]">
+                          {guidePreference} · {transportPreference}
+                        </span>
+                      </div>
+                    )}
 
-                  <div className="py-1">
-                    <span className="text-[10px] text-[#78716C] block font-bold uppercase tracking-wider">
-                      Recent Hikes / Experience
-                    </span>
-                    <span className={`font-medium ${recentHikes.trim() ? 'text-[#1F1F1F]' : 'text-[#A8A29E] italic'}`}>
-                      {recentHikes.trim() || 'First time / None listed'}
-                    </span>
-                  </div>
-
-                  {/* Safety Agreement */}
-                  <div className="py-1">
-                    <span className="text-[10px] text-[#78716C] block font-bold uppercase tracking-wider">
-                      Safety Rules Agreement
-                    </span>
-                    <span className={`font-semibold inline-flex items-center gap-1.5 ${agreeRules === 'Yes' ? 'text-[#5C942D]' : 'text-rose-600'}`}>
-                      {agreeRules === 'Yes' ? (
-                        <>
-                          <CheckCircle2 className="w-4 h-4 text-[#5C942D]" /> Accepted Safety Rules
-                        </>
-                      ) : (
-                        <>
-                          <X className="w-4 h-4 text-rose-600" /> Not Accepted
-                        </>
-                      )}
-                    </span>
-                  </div>
-
-                  {/* Suggestions / Notes */}
-                  <div className="py-1">
-                    <span className="text-[10px] text-[#78716C] block font-bold uppercase tracking-wider">
-                      Notes & Special Requests
-                    </span>
-                    <span className={`font-medium ${suggestions.trim() ? 'text-[#1F1F1F]' : 'text-[#A8A29E] italic'}`}>
-                      {suggestions.trim() || 'None'}
-                    </span>
-                  </div>
-
-                  {/* Team Members List if Group */}
-                  {teamMembers.length > 0 && (
-                    <div className="col-span-2 py-1.5 border-t border-[#F5F2EC]">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#78716C] block mb-1">
-                        Group Companions ({teamMembers.length})
+                    {/* Medical Condition */}
+                    <div>
+                      <span className="text-[11px] text-[#78716C] block font-medium">
+                        Medical Conditions
                       </span>
-                      <div className="space-y-1">
-                        {teamMembers.map((m, idx) => (
-                          <div key={idx} className="flex justify-between items-center text-xs bg-[#FAF9F6] px-2.5 py-1.5 rounded-lg border border-[#EBE7E1]">
-                            <div>
-                              <span className="font-semibold text-[#1F1F1F] block">{m.full_name || `Companion #${idx + 1}`}</span>
-                              <span className="text-[#78716C] text-[11px]">
-                                {m.phone ? `Phone: ${m.phone}` : 'No phone'}
+                      <span className="font-medium text-[#1F1F1F]">
+                        {hasMedical === 'Yes'
+                          ? `Yes: ${specifyMedical.trim() || 'Condition details not specified'}`
+                          : 'No known conditions'}
+                      </span>
+                    </div>
+
+                    <div>
+                      <span className="text-[11px] text-[#78716C] block font-medium">
+                        Recent Hikes
+                      </span>
+                      <span className={`font-medium ${recentHikes.trim() ? 'text-[#1F1F1F]' : 'text-[#9C948A] italic'}`}>
+                        {recentHikes.trim() || 'First time / None listed'}
+                      </span>
+                    </div>
+
+                    {/* Safety Agreement */}
+                    <div>
+                      <span className="text-[11px] text-[#78716C] block font-medium">
+                        Safety Pledge
+                      </span>
+                      <span className={`font-semibold inline-flex items-center gap-1 ${agreeRules === 'Yes' ? 'text-[#4F8330]' : 'text-rose-600'}`}>
+                        {agreeRules === 'Yes' ? (
+                          <>
+                            <CheckCircle2 className="w-3.5 h-3.5 text-[#5C942D]" /> Accepted
+                          </>
+                        ) : (
+                          <>
+                            <X className="w-3.5 h-3.5 text-rose-600" /> Not Accepted
+                          </>
+                        )}
+                      </span>
+                    </div>
+
+                    {/* Suggestions / Notes */}
+                    <div>
+                      <span className="text-[11px] text-[#78716C] block font-medium">
+                        Notes &amp; Requests
+                      </span>
+                      <span className={`font-medium ${suggestions.trim() ? 'text-[#1F1F1F]' : 'text-[#9C948A] italic'}`}>
+                        {suggestions.trim() || 'None'}
+                      </span>
+                    </div>
+
+                    {/* Team Members List if Group */}
+                    {teamMembers.length > 0 && (
+                      <div className="col-span-2 pt-2.5 border-t border-dashed border-[#DFD7C8]">
+                        <span className="text-[11px] font-bold text-[#5A534A] block mb-1.5">
+                          Trail Companions ({teamMembers.length})
+                        </span>
+                        <div className="space-y-1.5">
+                          {teamMembers.map((m, idx) => (
+                            <div key={idx} className="flex justify-between items-center text-xs bg-[#FAF7F1] px-3 py-2 rounded-xl border border-[#E2DACD]">
+                              <div>
+                                <span className="font-semibold text-[#1F1F1F] block">{m.full_name || `Companion ${idx + 1}`}</span>
+                                <span className="text-[#78716C] text-[11px] tabular-nums">
+                                  {m.phone ? `Phone: ${m.phone}` : 'No phone'}
+                                </span>
+                              </div>
+                              <span className="text-[#4F8330] text-[11px] font-semibold">
+                                {m.gender || 'Female'} · {m.age_group || '20-30'}
                               </span>
                             </div>
-                            <span className="text-[#5C942D] text-[11px] font-semibold bg-[#7ABA42]/10 px-2 py-0.5 rounded">
-                              {m.gender || 'Female'} • {m.age_group || '20-30'}
-                            </span>
-                          </div>
-                        ))}
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
               </div>
 
               {/* Review Actions */}
-              <div className="flex gap-2 pt-1">
+              <div className="flex gap-2.5 pt-1">
                 <button
                   type="button"
                   id="backBtn"
                   onClick={() => setIsReviewMode(false)}
-                  className="flex-1 min-h-[42px] py-2 px-3 bg-white border border-[#D6D3CD] hover:bg-[#FAF9F6] text-[#1F1F1F] font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                  className="flex-1 min-h-[44px] py-2.5 px-3 bg-white border border-[#D4CCB9] hover:bg-[#FAF7F1] text-[#1F1F1F] font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                   <span>Edit Details</span>
@@ -1697,14 +1768,14 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                   id="finalSubmitBtn"
                   disabled={submitting}
                   onClick={() => handleFinalSubmit(false)}
-                  className="flex-2 min-h-[42px] py-2 px-4 bg-[#7ABA42] hover:bg-[#6AA437] text-white font-bold rounded-xl text-xs sm:text-sm flex items-center justify-center gap-2 transition-all shadow-sm disabled:opacity-50 active:scale-[0.99] cursor-pointer"
+                  className="flex-2 min-h-[44px] py-2.5 px-4 bg-[#FC4C02] hover:bg-[#E03E00] text-white font-bold rounded-xl text-xs sm:text-sm flex items-center justify-center gap-2 transition-all shadow-sm disabled:opacity-50 active:scale-[0.99] cursor-pointer"
                 >
                   {submitting ? (
                     <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
                   ) : (
                     <>
                       <CheckCircle2 className="w-4 h-4" />
-                      <span>Confirm & Register</span>
+                      <span>Confirm &amp; Register</span>
                     </>
                   )}
                 </button>
