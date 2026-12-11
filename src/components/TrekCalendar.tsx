@@ -11,6 +11,7 @@ import {
   ExternalLink,
   X,
 } from 'lucide-react';
+import { isMultiDayTrek } from '../utils/trekUtils';
 
 interface TrekCalendarProps {
   treks: Trek[];
@@ -538,6 +539,7 @@ export const TrekCalendar: React.FC<TrekCalendarProps> = React.memo(({
                     const badge = rawHikeNum ? `#${rawHikeNum}` : `#${idx + 1}`;
                     const trekName = trek.name || trek.title || 'Untitled Trek';
                     const leader = trek.leader || trek.data?.teamLeader || '';
+                    const isMultiDay = isMultiDayTrek(trek);
                     const rawPrice = trek.price || (trek.data?.priceTiers && trek.data.priceTiers[0]?.price ? `Rs. ${trek.data.priceTiers[0].price}` : '');
                     const price = typeof rawPrice === 'number' ? `Rs. ${rawPrice}` : String(rawPrice || '');
 
@@ -558,7 +560,7 @@ export const TrekCalendar: React.FC<TrekCalendarProps> = React.memo(({
                               • Lead: {leader}
                             </span>
                           )}
-                          {price && (
+                          {!isMultiDay && price && (
                             <span className="text-[10px] font-bold text-orange-600 shrink-0">
                               {price}
                             </span>

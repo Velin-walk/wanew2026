@@ -3,6 +3,7 @@ import { Trek, TeamMember, BookingFormData, Booking } from '../types';
 import { triggerHaptic } from '../utils/haptics';
 import { MiniPrayerFlags } from './NepaliPrayerFlags';
 import { useCitizenPricing, isNepalPhoneNumber } from '../hooks/useCitizenPricing';
+import { isMultiDayTrek } from '../utils/trekUtils';
 import {
   X,
   MapPin,
@@ -248,7 +249,8 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
 
   const { isNepaliCitizen } = useCitizenPricing();
   const isCitizenRate = isNepaliCitizen || isNepalPhoneNumber(phone) || isNepalPhoneNumber(whatsapp);
-  const activeTrekPriceLabel = activeTrek?.price
+  const isMultiDay = isMultiDayTrek(activeTrek);
+  const activeTrekPriceLabel = !isMultiDay && activeTrek?.price
     ? isCitizenRate
       ? activeTrek.price
       : 'Inquire for International Rates'

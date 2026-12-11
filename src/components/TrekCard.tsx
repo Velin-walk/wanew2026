@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { useCitizenPricing } from '../hooks/useCitizenPricing';
 import { MiniPrayerFlags } from './NepaliPrayerFlags';
 import { getEventPhotos } from '../data/defaultItineraryTemplate';
+import { isMultiDayTrek } from '../utils/trekUtils';
 
 const TrekPhotosModal = lazy(() =>
   import('./TrekPhotosModal').then((m) => ({ default: m.TrekPhotosModal }))
@@ -65,6 +66,7 @@ export const TrekCard: React.FC<TrekCardProps> = React.memo(({
     setSyncedRoster(null);
   }, [trek.id, trek.participants, trek.participants_by_gender?.total]);
   const { formatPrice } = useCitizenPricing();
+  const isMultiDay = isMultiDayTrek(trek);
   const priceInfo = formatPrice(trek.price);
 
   const isEventDayOrOnward = () => {
@@ -347,8 +349,8 @@ export const TrekCard: React.FC<TrekCardProps> = React.memo(({
           <MiniPrayerFlags variant="draped" count={5} />
         </div>
         
-        {/* Price Tag (Filtered for Nepali Citizens vs International Visitors) */}
-        {priceInfo.isAvailable && (
+        {/* Price Tag (Hidden for Multi-Day Treks; Filtered for Nepali Citizens vs International Visitors) */}
+        {!isMultiDay && priceInfo.isAvailable && (
           <div
             className={`absolute bottom-3 right-3 text-white text-[10px] font-bold px-2 py-1 rounded-md shadow-sm border border-white/20 select-none ${
               priceInfo.isInternational

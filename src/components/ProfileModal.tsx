@@ -35,7 +35,7 @@ import {
   CheckCircle,
   Info,
   Crown,
-  Gem
+  Gem,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCitizenPricing } from '../hooks/useCitizenPricing';
@@ -47,6 +47,7 @@ import { MyBookingsScreen } from '../screens/MyBookingsScreen';
 import { isHikerAnonymous, setHikerAnonymity } from '../utils/anonymity';
 import { markNotificationAsRead } from '../services/notificationService';
 import { ReturningHikerMilestoneAwardsTable } from './ReturningHikerMilestoneAwardsTable';
+import { isMultiDayTrek } from '../utils/trekUtils';
 
 interface ProfileModalProps {
   isOpen: boolean;
@@ -1047,7 +1048,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                           </h5>
                           <div className="flex items-center gap-2 text-[10px] text-[#8B8680] mt-0.5">
                             <span>{trek.days || '1'} Day{Number(trek.days) > 1 ? 's' : ''}</span>
-                            {trek.price && (
+                            {!isMultiDayTrek(trek) && trek.price && (
                               <>
                                 <span>•</span>
                                 <span className="font-bold text-[#1B5E20]">NPR {typeof trek.price === 'number' ? trek.price.toLocaleString() : trek.price}</span>

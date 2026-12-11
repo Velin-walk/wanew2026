@@ -40,6 +40,7 @@ import { MiniPrayerFlags } from './NepaliPrayerFlags';
 import { useCitizenPricing } from '../hooks/useCitizenPricing';
 import { useAuth } from '../context/AuthContext';
 import { isAdminEmail } from '../adminUtils';
+import { isMultiDayTrek, getWhatsAppPriceEnquiryUrl } from '../utils/trekUtils';
 
 interface ItineraryModalProps {
   isOpen: boolean;
@@ -333,6 +334,8 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
   };
 
   const diffBadge = getDifficultyBadge(dbData?.overview?.difficulty || trek.difficulty);
+  const isMultiDay = isMultiDayTrek(trek);
+  const whatsappEnquiryUrl = getWhatsAppPriceEnquiryUrl(trek);
   const formattedPrice = formatPrice(trek.price);
   const execStatus = trek.data?.execution_status;
   const isCancelled = Boolean(trek.is_cancelled || trek.data?.is_cancelled || execStatus === 'Cancelled');
@@ -996,86 +999,114 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
                     {isSaturdayHike ? 'Package Pricing' : 'Package Pricing & Logistics'}
                   </h3>
                   <p className="text-[11px] text-[#6A645D] font-medium">
-                    {isSaturdayHike
+                    {isMultiDay
+                      ? 'Contact our team on WhatsApp for custom dates, group rates & package details'
+                      : isSaturdayHike
                       ? 'Guided hike with certified trail leaders (see inclusions & exclusions below)'
                       : 'All-inclusive guided package with certified leaders & transport'}
                   </p>
                 </div>
               </div>
 
-              <span className="text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
-                Transparent Rates
-              </span>
+              {!isMultiDay && (
+                <span className="text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
+                  Transparent Rates
+                </span>
+              )}
             </div>
 
-            {/* Pricing Cards Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-              {dbData?.priceTiers && dbData.priceTiers.length > 0 ? (
-                dbData.priceTiers.map((tier, idx) => (
-                  <div
-                    key={tier.id || idx}
-                    className="p-4 rounded-xl bg-[#FAF8F5] border-2 border-[#E5E1DB] hover:border-[#E08828]/50 flex flex-col justify-between transition-all"
-                  >
-                    <div>
-                      <span className="text-xs font-bold text-[#6A645D] uppercase tracking-wide block">
-                        {tier.label}
-                      </span>
-                      <div className="mt-2 flex items-baseline gap-1">
-                        <span className="text-2xl font-black text-[#1F1F1F] font-mono tabular-nums">
-                          {dbData.currency || 'NPR'} {Number(tier.price).toLocaleString()}
-                        </span>
-                        <span className="text-[10px] text-[#6A645D] font-medium">/ hiker</span>
-                      </div>
-                    </div>
-                    <span className="mt-3 text-[10px] text-[#7ABA42] font-bold flex items-center gap-1">
-                      <Check className="w-3 h-3 text-[#7ABA42]" />{' '}
-                      {isSaturdayHike ? 'See inclusions & exclusions below' : 'Includes all guided logistics'}
-                    </span>
-                  </div>
-                ))
-              ) : (
-                <div className="p-4 rounded-xl bg-[#FAF8F5] border-2 border-[#E5E1DB] flex flex-col justify-between">
-                  <div>
-                    <span className="text-xs font-bold text-[#6A645D] uppercase tracking-wide block">
-                      Standard Package
-                    </span>
-                    <div className="mt-2 flex items-baseline gap-1">
-                      <span className="text-2xl font-black text-[#1F1F1F] font-mono tabular-nums">
-                        {trek.price || 'Contact Coordinators'}
-                      </span>
-                    </div>
-                  </div>
-                  <span className="mt-3 text-[10px] text-[#7ABA42] font-bold flex items-center gap-1">
-                    <Check className="w-3 h-3 text-[#7ABA42]" />{' '}
-                    {isSaturdayHike ? 'See inclusions & exclusions below' : 'Includes transport & guide'}
+            {isMultiDay ? (
+              <div className="p-4 sm:p-5 rounded-xl bg-gradient-to-r from-[#F3FBF5] to-[#FAF8F5] border-2 border-[#25D366]/35 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <span className="text-xs font-black text-[#1F1F1F] block">
+                    Package Price on Enquiry
                   </span>
+                  <p className="text-xs text-[#5A5551] font-medium leading-relaxed">
+                    Multi-day trek rates vary by group size, season, transport, and permit requirements. Reach out on WhatsApp for an instant quote.
+                  </p>
                 </div>
-              )}
-            </div>
+                <a
+                  href={whatsappEnquiryUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full sm:w-auto px-4 py-2.5 bg-[#25D366] hover:bg-[#1EBE5D] text-white text-xs sm:text-sm font-black rounded-xl inline-flex items-center justify-center gap-2 transition-all shadow-sm active:scale-95 shrink-0"
+                >
+                  <MessageCircle className="w-4 h-4 shrink-0" />
+                  <span>WhatsApp for Price Enquiry</span>
+                </a>
+              </div>
+            ) : (
+              <>
+                {/* Pricing Cards Grid */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                  {dbData?.priceTiers && dbData.priceTiers.length > 0 ? (
+                    dbData.priceTiers.map((tier, idx) => (
+                      <div
+                        key={tier.id || idx}
+                        className="p-4 rounded-xl bg-[#FAF8F5] border-2 border-[#E5E1DB] hover:border-[#E08828]/50 flex flex-col justify-between transition-all"
+                      >
+                        <div>
+                          <span className="text-xs font-bold text-[#6A645D] uppercase tracking-wide block">
+                            {tier.label}
+                          </span>
+                          <div className="mt-2 flex items-baseline gap-1">
+                            <span className="text-2xl font-black text-[#1F1F1F] font-mono tabular-nums">
+                              {dbData.currency || 'NPR'} {Number(tier.price).toLocaleString()}
+                            </span>
+                            <span className="text-[10px] text-[#6A645D] font-medium">/ hiker</span>
+                          </div>
+                        </div>
+                        <span className="mt-3 text-[10px] text-[#7ABA42] font-bold flex items-center gap-1">
+                          <Check className="w-3 h-3 text-[#7ABA42]" />{' '}
+                          {isSaturdayHike ? 'See inclusions & exclusions below' : 'Includes all guided logistics'}
+                        </span>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="p-4 rounded-xl bg-[#FAF8F5] border-2 border-[#E5E1DB] flex flex-col justify-between">
+                      <div>
+                        <span className="text-xs font-bold text-[#6A645D] uppercase tracking-wide block">
+                          Standard Package
+                        </span>
+                        <div className="mt-2 flex items-baseline gap-1">
+                          <span className="text-2xl font-black text-[#1F1F1F] font-mono tabular-nums">
+                            {trek.price || 'Contact Coordinators'}
+                          </span>
+                        </div>
+                      </div>
+                      <span className="mt-3 text-[10px] text-[#7ABA42] font-bold flex items-center gap-1">
+                        <Check className="w-3 h-3 text-[#7ABA42]" />{' '}
+                        {isSaturdayHike ? 'See inclusions & exclusions below' : 'Includes transport & guide'}
+                      </span>
+                    </div>
+                  )}
+                </div>
 
-            {/* Pricing Notes & Citizen Notice */}
-            <div className="bg-[#FAF8F5] p-3.5 rounded-xl border border-[#E5E1DB] text-xs text-[#5A5551] space-y-1.5 font-medium">
-              {dbData?.pricingNotes ? (
-                <p className="flex items-start gap-2">
-                  <Info className="w-4 h-4 text-[#E08828] shrink-0 mt-0.5" />
-                  <span>{dbData.pricingNotes}</span>
-                </p>
-              ) : (
-                <p className="flex items-start gap-2">
-                  <Info className="w-4 h-4 text-[#E08828] shrink-0 mt-0.5" />
-                  <span>
-                    {isSaturdayHike
-                      ? 'Refer to the inclusions and exclusions list below for what is covered in this hike.'
-                      : 'Prices cover chartered transport, lead guide fees, first-aid support, and community logistics.'}
-                  </span>
-                </p>
-              )}
-              {!isNepaliCitizen && (
-                <p className="text-[11px] text-blue-800 bg-blue-50/60 p-2 rounded-lg border border-blue-200">
-                  International travelers: National park permits and TIMS card requirements may apply. Contact WhatsApp coordinator for currency conversion assistance.
-                </p>
-              )}
-            </div>
+                {/* Pricing Notes & Citizen Notice */}
+                <div className="bg-[#FAF8F5] p-3.5 rounded-xl border border-[#E5E1DB] text-xs text-[#5A5551] space-y-1.5 font-medium">
+                  {dbData?.pricingNotes ? (
+                    <p className="flex items-start gap-2">
+                      <Info className="w-4 h-4 text-[#E08828] shrink-0 mt-0.5" />
+                      <span>{dbData.pricingNotes}</span>
+                    </p>
+                  ) : (
+                    <p className="flex items-start gap-2">
+                      <Info className="w-4 h-4 text-[#E08828] shrink-0 mt-0.5" />
+                      <span>
+                        {isSaturdayHike
+                          ? 'Refer to the inclusions and exclusions list below for what is covered in this hike.'
+                          : 'Prices cover chartered transport, lead guide fees, first-aid support, and community logistics.'}
+                      </span>
+                    </p>
+                  )}
+                  {!isNepaliCitizen && (
+                    <p className="text-[11px] text-blue-800 bg-blue-50/60 p-2 rounded-lg border border-blue-200">
+                      International travelers: National park permits and TIMS card requirements may apply. Contact WhatsApp coordinator for currency conversion assistance.
+                    </p>
+                  )}
+                </div>
+              </>
+            )}
           </section>
 
           {/* SECTION 4: INCLUSIONS & EXCLUSIONS */}
@@ -1168,7 +1199,17 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
                     <div key={addon.id || idx} className="p-3 bg-[#FAF8F5] rounded-xl border border-[#E5E1DB] flex items-center justify-between">
                       <span className="text-xs font-bold text-[#1F1F1F]">{addon.name}</span>
                       <span className="text-xs font-black text-[#E08828] font-mono tabular-nums">
-                        {isNepaliCitizen ? (
+                        {isMultiDay ? (
+                          <a
+                            href={whatsappEnquiryUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[11px] font-bold text-[#1EBE5D] hover:underline font-sans"
+                          >
+                            <MessageCircle className="w-3 h-3 shrink-0" />
+                            <span>WhatsApp for Price</span>
+                          </a>
+                        ) : isNepaliCitizen ? (
                           <>
                             {dbData.currency} {Number(addon.price).toLocaleString()} <span className="text-[10px] text-[#6A645D] font-normal">{addon.unit}</span>
                           </>
@@ -1377,15 +1418,27 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
         </div>
 
         {/* Bottom Sticky Action Bar */}
-        <div className="p-3 sm:p-4 bg-white border-t border-[#E5E1DB] flex items-center justify-between gap-3 shrink-0">
+        <div className="p-3 sm:p-4 bg-white border-t border-[#E5E1DB] flex items-center justify-between gap-2 sm:gap-3 shrink-0">
           <div className="min-w-0">
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-xs text-[#6A645D] font-bold">Package:</span>
-              <span className="text-sm sm:text-base font-black text-[#1F1F1F] font-mono tabular-nums">
-                {formattedPrice.display || String(trek.price || 'Inquire')}
-              </span>
-            </div>
-            <div className="text-[10px] text-[#8B8680] font-semibold truncate">
+            {isMultiDay ? (
+              <a
+                href={whatsappEnquiryUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#25D366] hover:bg-[#1EBE5D] text-white text-[11px] sm:text-xs font-black rounded-xl shadow-xs transition-all active:scale-95 max-w-full"
+              >
+                <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">WhatsApp for Price Enquiry</span>
+              </a>
+            ) : (
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-xs text-[#6A645D] font-bold">Package:</span>
+                <span className="text-sm sm:text-base font-black text-[#1F1F1F] font-mono tabular-nums">
+                  {formattedPrice.display || String(trek.price || 'Inquire')}
+                </span>
+              </div>
+            )}
+            <div className="text-[10px] text-[#8B8680] font-semibold truncate mt-0.5">
               {dbData?.hikeDate || trek.date || 'Scheduled Departure'}
             </div>
           </div>
