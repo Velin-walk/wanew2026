@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { jsPDF } from 'jspdf';
 import {
   TrekItineraryData,
   normalizeItineraryData,
   getEventPhotos
 } from '../../data/defaultItineraryTemplate';
+import { ItineraryPhotoLightbox } from '../ItineraryPhotoLightbox';
 import {
   Calendar,
   Clock,
@@ -24,6 +25,8 @@ import {
   HelpCircle,
   Printer,
   ExternalLink,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 
 interface ItineraryPreviewProps {
@@ -42,7 +45,8 @@ export const ItineraryPreview: React.FC<ItineraryPreviewProps> = ({
   onShare,
 }) => {
   const data = normalizeItineraryData(rawData);
-  const [selectedLightboxImage, setSelectedLightboxImage] = useState<string | null>(null);
+  const [selectedLightboxIndex, setSelectedLightboxIndex] = useState<number | null>(null);
+  const photosStripRef = useRef<HTMLDivElement>(null);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
 
   const loadImageForPdf = (url: string): Promise<{ dataUrl: string; width: number; height: number } | null> => {
@@ -662,7 +666,7 @@ export const ItineraryPreview: React.FC<ItineraryPreviewProps> = ({
                 {mainPhoto && (
                   <div
                     className="relative w-full overflow-hidden bg-neutral-900 flex items-center justify-center cursor-pointer group"
-                    onClick={() => setSelectedLightboxImage(mainPhoto.url)}
+                    onClick={() => setSelectedLightboxIndex(0)}
                     title="Click to view full image"
                   >
                     <img
@@ -681,15 +685,27 @@ export const ItineraryPreview: React.FC<ItineraryPreviewProps> = ({
                   </div>
                 )}
 
-                {/* Preview Photos Strip underneath main cover photo */}
+                {/* Preview Photos Strip underneath main cover photo (Horizontally Scrollable) */}
                 {photos.length > 1 && (
-                  <div className="px-3 py-3 sm:px-6 sm:py-5 bg-[#FAF8F5] border-t border-[#EFEAE4]">
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-4">
+                  <div className="relative px-3 py-3 sm:px-6 sm:py-5 bg-[#FAF8F5] border-t border-[#EFEAE4] group/strip">
+                    <button
+                      type="button"
+                      onClick={() => photosStripRef.current?.scrollBy({ left: -260, behavior: 'smooth' })}
+                      className="hidden sm:flex absolute left-2 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white/95 hover:bg-white text-[#1F1F1F] border border-[#E5E1DB] shadow-md items-center justify-center opacity-0 group-hover/strip:opacity-100 transition-opacity cursor-pointer"
+                      title="Scroll photos left"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+
+                    <div
+                      ref={photosStripRef}
+                      className="flex gap-2.5 sm:gap-4 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
+                    >
                       {photos.map((photo, idx) => (
-                        <div key={idx} className="bg-white p-2 sm:p-2.5 rounded-xl sm:rounded-2xl border border-[#E5E1DB] shadow-2xs space-y-1.5 sm:space-y-2">
+                        <div key={idx} className="w-[65%] sm:w-[205px] shrink-0 snap-start bg-white p-2 sm:p-2.5 rounded-xl sm:rounded-2xl border border-[#E5E1DB] shadow-2xs space-y-1.5 sm:space-y-2">
                           <button
                             type="button"
-                            onClick={() => setSelectedLightboxImage(photo.url)}
+                            onClick={() => setSelectedLightboxIndex(idx)}
                             className="relative w-full aspect-4/3 sm:h-40 rounded-lg sm:rounded-xl overflow-hidden bg-neutral-900 block cursor-pointer group"
                           >
                             <img
@@ -712,6 +728,15 @@ export const ItineraryPreview: React.FC<ItineraryPreviewProps> = ({
                         </div>
                       ))}
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={() => photosStripRef.current?.scrollBy({ left: 260, behavior: 'smooth' })}
+                      className="hidden sm:flex absolute right-2 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white/95 hover:bg-white text-[#1F1F1F] border border-[#E5E1DB] shadow-md items-center justify-center opacity-0 group-hover/strip:opacity-100 transition-opacity cursor-pointer"
+                      title="Scroll photos right"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
                   </div>
                 )}
               </>
@@ -1177,29 +1202,12 @@ export const ItineraryPreview: React.FC<ItineraryPreviewProps> = ({
         )}
       </div>
 
-      {/* Lightbox Modal */}
-      {selectedLightboxImage && (
-        <div
-          className="fixed inset-0 z-[999999] bg-black/90 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200"
-          onClick={() => setSelectedLightboxImage(null)}
-        >
-          <div className="relative max-w-5xl max-h-[90vh] w-full flex items-center justify-center" onClick={(e) => e.stopPropagation()}>
-            <img
-              src={selectedLightboxImage}
-              alt="Full size view"
-              className="max-w-full max-h-[85vh] object-contain rounded-2xl shadow-2xl border border-white/10"
-              referrerPolicy="no-referrer"
-            />
-            <button
-              type="button"
-              onClick={() => setSelectedLightboxImage(null)}
-              className="absolute -top-12 right-0 sm:-right-4 px-3 py-1.5 bg-white/20 hover:bg-white/30 text-white rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
-            >
-              ✕ Close
-            </button>
-          </div>
-        </div>
-      )}
+      {/* Scrollable Lightbox Modal */}
+      <ItineraryPhotoLightbox
+        photos={getEventPhotos(data.coverImageUrl)}
+        initialIndex={selectedLightboxIndex}
+        onClose={() => setSelectedLightboxIndex(null)}
+      />
     </div>
   );
 };

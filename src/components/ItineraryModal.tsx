@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   MessageCircle,
   ChevronRight,
+  ChevronLeft,
   ChevronDown,
   ChevronUp,
   Layers,
@@ -36,6 +37,7 @@ import {
 } from 'lucide-react';
 import { Trek } from '../types';
 import { TrekItineraryData, TrekFaqItem, getEventPhotos, normalizeBookingProcessSteps } from '../data/defaultItineraryTemplate';
+import { ItineraryPhotoLightbox } from './ItineraryPhotoLightbox';
 import { MiniPrayerFlags } from './NepaliPrayerFlags';
 import { useCitizenPricing } from '../hooks/useCitizenPricing';
 import { useAuth } from '../context/AuthContext';
@@ -127,9 +129,10 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
   const [expandedFaqs, setExpandedFaqs] = useState<Record<string, boolean>>({});
   const [activeSection, setActiveSection] = useState<string>('overview');
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
-  const [selectedLightboxImage, setSelectedLightboxImage] = useState<string | null>(null);
+  const [selectedLightboxIndex, setSelectedLightboxIndex] = useState<number | null>(null);
 
   const contentScrollRef = useRef<HTMLDivElement>(null);
+  const photosStripRef = useRef<HTMLDivElement>(null);
   const { isNepaliCitizen, formatPrice } = useCitizenPricing();
 
   // Reset states when a new trek opens
@@ -139,6 +142,7 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
       setSelectedDayId(firstDayId);
       setIsDayExpanded(true);
       setActiveSection('overview');
+      setSelectedLightboxIndex(null);
 
       // If opened specifically as FAQ, auto-scroll to FAQ section
       if (type === 'faq' || isFaqLinkAccessed) {
@@ -149,15 +153,21 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
     }
   }, [isOpen, trek?.id, type]);
 
-  // Close on Escape key
+  // Close on Escape key (close lightbox first if open)
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        if (selectedLightboxIndex !== null) {
+          setSelectedLightboxIndex(null);
+        } else {
+          onClose();
+        }
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, selectedLightboxIndex]);
 
   // Track active section during scroll
   useEffect(() => {
@@ -581,7 +591,7 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
                   {mainPhoto && (
                     <div
                       className="relative w-full overflow-hidden bg-neutral-900 flex items-center justify-center cursor-pointer"
-                      onClick={() => setSelectedLightboxImage(mainPhoto.url)}
+                      onClick={() => setSelectedLightboxIndex(0)}
                       title="Click to view full image"
                     >
                       <img
@@ -643,15 +653,27 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
                   )}
                 </div>
 
-                {/* Preview Photos Strip underneath main cover photo */}
+                {/* Preview Photos Strip underneath main cover photo (Horizontally Scrollable) */}
                 {photos.length > 1 && (
-                  <div className="p-3 sm:p-4 bg-white rounded-2xl border border-[#E5E1DB] shadow-2xs">
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-4">
+                  <div className="relative p-3 sm:p-4 bg-white rounded-2xl border border-[#E5E1DB] shadow-2xs group/strip">
+                    <button
+                      type="button"
+                      onClick={() => photosStripRef.current?.scrollBy({ left: -260, behavior: 'smooth' })}
+                      className="hidden sm:flex absolute left-2 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white/95 hover:bg-white text-[#1F1F1F] border border-[#E5E1DB] shadow-md items-center justify-center opacity-0 group-hover/strip:opacity-100 transition-opacity cursor-pointer"
+                      title="Scroll photos left"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+
+                    <div
+                      ref={photosStripRef}
+                      className="flex gap-2.5 sm:gap-4 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
+                    >
                       {photos.map((photo, idx) => (
-                        <div key={idx} className="bg-[#FAF8F5] p-2 sm:p-2.5 rounded-xl border border-[#E5E1DB] space-y-1.5 sm:space-y-2 flex flex-col justify-between">
+                        <div key={idx} className="w-[65%] sm:w-[215px] shrink-0 snap-start bg-[#FAF8F5] p-2 sm:p-2.5 rounded-xl border border-[#E5E1DB] space-y-1.5 sm:space-y-2 flex flex-col justify-between">
                           <button
                             type="button"
-                            onClick={() => setSelectedLightboxImage(photo.url)}
+                            onClick={() => setSelectedLightboxIndex(idx)}
                             className="relative w-full aspect-4/3 sm:h-40 rounded-lg overflow-hidden bg-neutral-900 block cursor-pointer group"
                           >
                             <img
@@ -674,6 +696,15 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
                         </div>
                       ))}
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={() => photosStripRef.current?.scrollBy({ left: 260, behavior: 'smooth' })}
+                      className="hidden sm:flex absolute right-2 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white/95 hover:bg-white text-[#1F1F1F] border border-[#E5E1DB] shadow-md items-center justify-center opacity-0 group-hover/strip:opacity-100 transition-opacity cursor-pointer"
+                      title="Scroll photos right"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
                   </div>
                 )}
               </div>
@@ -1530,29 +1561,12 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
 
       </div>
 
-      {/* Lightbox Modal */}
-      {selectedLightboxImage && (
-        <div
-          className="fixed inset-0 z-[999999] bg-black/90 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200"
-          onClick={() => setSelectedLightboxImage(null)}
-        >
-          <div className="relative max-w-5xl max-h-[90vh] w-full flex items-center justify-center" onClick={(e) => e.stopPropagation()}>
-            <img
-              src={selectedLightboxImage}
-              alt="Full size view"
-              className="max-w-full max-h-[85vh] object-contain rounded-2xl shadow-2xl border border-white/10"
-              referrerPolicy="no-referrer"
-            />
-            <button
-              type="button"
-              onClick={() => setSelectedLightboxImage(null)}
-              className="absolute -top-12 right-0 sm:-right-4 px-3 py-1.5 bg-white/20 hover:bg-white/30 text-white rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
-            >
-              ✕ Close
-            </button>
-          </div>
-        </div>
-      )}
+      {/* Scrollable Lightbox Modal */}
+      <ItineraryPhotoLightbox
+        photos={getEventPhotos(dbData?.coverImageUrl || trek.featured_image)}
+        initialIndex={selectedLightboxIndex}
+        onClose={() => setSelectedLightboxIndex(null)}
+      />
     </div>
   );
 };
