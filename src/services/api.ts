@@ -633,6 +633,13 @@ export function normalizeTrek(row: any): Trek {
     itinerary: resolvedItineraryText,
     is_cancelled: resolvedIsCancelled,
     cancellation_reason: resolvedCancelReason,
+    is_custom_trek: Boolean(
+      rawJsonData.isCustomTrek ||
+      cleanD.isCustomTrek ||
+      d.isCustomTrek ||
+      row.is_custom_trek ||
+      String(category).toLowerCase().includes('custom')
+    ),
     status: (row.status || d.status || rawJsonData.status || 'published').toString().toLowerCase(),
     data: {
       ...mergedData,

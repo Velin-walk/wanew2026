@@ -225,6 +225,15 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
     });
     return map;
   });
+  const [tierIncludesTexts, setTierIncludesTexts] = useState<Record<string, string>>(() => {
+    const map: Record<string, string> = {};
+    (formData.priceTiers || []).forEach((t) => {
+      if (Array.isArray(t.includes)) {
+        map[t.id] = t.includes.join('\n');
+      }
+    });
+    return map;
+  });
 
   useEffect(() => {
     if (initialRecord) {
@@ -239,7 +248,16 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
         map[d.id] = (d.items || []).map((it) => (it.time ? `${it.time} - ${it.activity}` : it.activity)).join('\n');
       });
       setDayScheduleTexts(map);
-      if (normalized.category === 'Multi Day Treks') {
+      const tierMap: Record<string, string> = {};
+      (normalized.priceTiers || []).forEach((t) => {
+        if (Array.isArray(t.includes)) {
+          tierMap[t.id] = t.includes.join('\n');
+        }
+      });
+      setTierIncludesTexts(tierMap);
+      if (normalized.isCustomTrek) {
+        setDatePickerMode('custom');
+      } else if (normalized.category === 'Multi Day Treks') {
         setDatePickerMode('range');
       }
     } else {
@@ -254,6 +272,7 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
         map[d.id] = (d.items || []).map((it) => (it.time ? `${it.time} - ${it.activity}` : it.activity)).join('\n');
       });
       setDayScheduleTexts(map);
+      setTierIncludesTexts({});
     }
   }, [initialRecord]);
 
@@ -286,6 +305,75 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
     });
   };
 
+  // Helper to parse pasted package pricing options & separate per-package inclusion lists
+  const parsePackageOptionsAndIncludes = (text: string) => {
+    const rawLines = text.replace(/\r\n/g, '\n').split('\n');
+    const blocks: Array<{
+      label: string;
+      price: number;
+      currency: 'USD' | 'NPR' | null;
+      includes: string[];
+    }> = [];
+    let currentBlock: {
+      label: string;
+      price: number;
+      currency: 'USD' | 'NPR' | null;
+      includes: string[];
+    } | null = null;
+
+    for (const rawLine of rawLines) {
+      const trimmed = rawLine.trim();
+      if (!trimmed) continue;
+
+      const headerCandidate = trimmed
+        .replace(/^#{1,6}\s*/, '')
+        .replace(/^[-•*]\s+/, '')
+        .replace(/\*{1,2}|__/g, '')
+        .trim();
+
+      const headerMatch = headerCandidate.match(
+        /^(.+?)\s*(?:[:\-–—|]+|\s+)\s*(?:(USD|US\$|\$|NPR|NRS\.?|RS\.?)\s*([\d,]+(?:\.\d+)?)|([\d,]+(?:\.\d+)?)\s*(USD|NPR|NRS\.?|RS\.?))\s*(?:\/-|\s*(?:per|\/)\s*(?:person|pax|hiker|trek|trip|head))?\s*$/i
+      );
+
+      if (headerMatch) {
+        const label = headerMatch[1].trim().replace(/[:\-–—|]+$/, '').trim();
+        const currToken = (headerMatch[2] || headerMatch[5] || '').toUpperCase();
+        const priceRaw = (headerMatch[3] || headerMatch[4] || '').replace(/,/g, '');
+        const parsedPrice = Number(priceRaw);
+
+        if (label && !Number.isNaN(parsedPrice) && parsedPrice > 0) {
+          const detectedCurrency: 'USD' | 'NPR' | null =
+            currToken === 'USD' || currToken === 'US$' || currToken === '$'
+              ? 'USD'
+              : currToken.startsWith('NPR') || currToken.startsWith('NRS') || currToken.startsWith('RS')
+              ? 'NPR'
+              : null;
+
+          currentBlock = {
+            label,
+            price: parsedPrice,
+            currency: detectedCurrency,
+            includes: [],
+          };
+          blocks.push(currentBlock);
+          continue;
+        }
+      }
+
+      if (currentBlock) {
+        const cleanedLine = trimmed
+          .replace(/^[-•*]\s*/, '')
+          .replace(/^\d+\.\s*/, '')
+          .trim();
+        if (cleanedLine) {
+          currentBlock.includes.push(cleanedLine);
+        }
+      }
+    }
+
+    return blocks;
+  };
+
   // Section 4: Cost Includes text change handler
   const handleIncludesTextChange = (text: string) => {
     if (isCompletedLocked) return;
@@ -295,6 +383,99 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
       .map((l) => l.trim().replace(/^[-•*]\s*/, '').replace(/^\d+\.\s*/, ''))
       .filter(Boolean);
     updateData((prev) => ({ ...prev, costIncludes: cleaned }));
+  };
+
+  // Section 4: Per-package inclusion text change handler
+  const handleTierIncludesTextChange = (tierId: string, text: string) => {
+    if (isCompletedLocked) return;
+    setTierIncludesTexts((prev) => ({ ...prev, [tierId]: text }));
+    const cleaned = text
+      .split('\n')
+      .map((l) => l.trim().replace(/^[-•*]\s*/, '').replace(/^\d+\.\s*/, ''))
+      .filter(Boolean);
+    updateData((prev) => ({
+      ...prev,
+      priceTiers: (prev.priceTiers || []).map((t) =>
+        t.id === tierId ? { ...t, includes: cleaned } : t
+      ),
+    }));
+  };
+
+  const handleRemoveTierIncludes = (tierId: string) => {
+    if (isCompletedLocked) return;
+    setTierIncludesTexts((prev) => {
+      const next = { ...prev };
+      delete next[tierId];
+      return next;
+    });
+    updateData((prev) => ({
+      ...prev,
+      priceTiers: (prev.priceTiers || []).map((t) => {
+        if (t.id !== tierId) return t;
+        const { includes: _removed, ...rest } = t;
+        return rest;
+      }),
+    }));
+  };
+
+  // Section 4: Smart paste handler to auto-detect package price options & package-wise inclusions
+  const handleIncludesPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    if (isCompletedLocked) return;
+    const pastedText = e.clipboardData?.getData('text') || '';
+    if (!pastedText.trim()) return;
+
+    const blocks = parsePackageOptionsAndIncludes(pastedText);
+    const currentText = includesInputText.trim();
+    const el = e.currentTarget;
+    const isReplacingAll =
+      el.selectionStart === 0 && el.selectionEnd === el.value.length;
+
+    const shouldSplit =
+      blocks.length >= 2 ||
+      (blocks.length === 1 &&
+        blocks[0].includes.length > 0 &&
+        (!currentText || isReplacingAll));
+
+    if (!shouldSplit) return;
+
+    e.preventDefault();
+
+    const baseTs = Date.now();
+    const nextTierTexts: Record<string, string> = {};
+    const newTiers: PriceTier[] = blocks.map((b, idx) => {
+      const id = `tier-${baseTs}-${idx + 1}`;
+      nextTierTexts[id] = b.includes.join('\n');
+      return {
+        id,
+        label: b.label,
+        price: b.price,
+        includes: b.includes,
+      };
+    });
+
+    const detectedCurrency = blocks.find((b) => b.currency !== null)?.currency;
+
+    const defaultIncludesText = INITIAL_ITINERARY_TEMPLATE.costIncludes.join('\n').trim();
+    const isUntouchedDefaultIncludes =
+      !currentText || currentText === defaultIncludesText || isReplacingAll;
+
+    if (isUntouchedDefaultIncludes) {
+      setIncludesInputText('');
+    }
+    setTierIncludesTexts(nextTierTexts);
+
+    updateData((prev) => ({
+      ...prev,
+      currency: detectedCurrency || prev.currency,
+      priceTiers: newTiers,
+      costIncludes: isUntouchedDefaultIncludes ? [] : prev.costIncludes,
+    }));
+
+    const currLabel = detectedCurrency || formData.currency;
+    setSaveStatus(
+      `Auto-detected ${newTiers.length} Package ${newTiers.length === 1 ? 'Option' : 'Options'} (${currLabel}) & separate inclusion lists!`
+    );
+    setTimeout(() => setSaveStatus(null), 4000);
   };
 
   // Section 5: Cost Excludes text change handler
@@ -308,6 +489,46 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
     updateData((prev) => ({ ...prev, costExcludes: cleaned }));
   };
 
+  // Helper to parse pasted multi-day / night itinerary blocks into structured ItineraryDay[]
+  const parseMultiDayItinerary = (text: string) => {
+    const rawLines = text.replace(/\r\n/g, '\n').split('\n');
+    const blocks: Array<{ type: 'day' | 'night'; title: string; lines: string[] }> = [];
+    let currentBlock: { type: 'day' | 'night'; title: string; lines: string[] } | null = null;
+
+    for (const rawLine of rawLines) {
+      const trimmed = rawLine.trim();
+      if (!trimmed) continue;
+
+      const headerCandidate = trimmed
+        .replace(/^#{1,6}\s*/, '')
+        .replace(/^[-•*]\s+/, '')
+        .replace(/\*{1,2}|__/g, '')
+        .trim();
+
+      const headerMatch = headerCandidate.match(
+        /^(day|night)\s*0*(\d+)(?:\s*[:\-–—.|]\s*(.*))?$/i
+      );
+
+      if (headerMatch) {
+        const kind = headerMatch[1].toLowerCase() === 'night' ? 'night' : 'day';
+        const rawTitle = (headerMatch[3] || '').trim();
+        currentBlock = {
+          type: kind,
+          title: rawTitle || (kind === 'night' ? 'Overnight Stage' : 'Trek Stage'),
+          lines: [],
+        };
+        blocks.push(currentBlock);
+      } else if (currentBlock) {
+        const cleanedLine = trimmed.replace(/^[-•*]\s+/, '').trim();
+        if (cleanedLine) {
+          currentBlock.lines.push(cleanedLine);
+        }
+      }
+    }
+
+    return blocks;
+  };
+
   // Section 7: Day schedule text change handler
   const handleDayScheduleTextChange = (dayId: string, text: string) => {
     if (isCompletedLocked) return;
@@ -319,6 +540,93 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
         d.id === dayId ? { ...d, items: parsed } : d
       ),
     }));
+  };
+
+  // Section 7: Smart paste handler to auto-detect Day / Night blocks and create separate cards
+  const handleDaySchedulePaste = (
+    dayId: string,
+    e: React.ClipboardEvent<HTMLTextAreaElement>
+  ) => {
+    if (isCompletedLocked) return;
+    const pastedText = e.clipboardData?.getData('text') || '';
+    if (!pastedText.trim()) return;
+
+    const blocks = parseMultiDayItinerary(pastedText);
+    const currentText = (dayScheduleTexts[dayId] || '').trim();
+    const el = e.currentTarget;
+    const isReplacingAll =
+      el.selectionStart === 0 && el.selectionEnd === el.value.length;
+
+    const shouldSplit =
+      blocks.length >= 2 ||
+      (blocks.length === 1 &&
+        blocks[0].lines.length > 0 &&
+        (!currentText || isReplacingAll));
+
+    if (!shouldSplit) return;
+
+    e.preventDefault();
+
+    const baseTs = Date.now();
+    const newTextEntries: Record<string, string> = {};
+    const parsedDays: ItineraryDay[] = blocks.map((block, idx) => {
+      const newId = `${block.type}-${baseTs}-${idx + 1}`;
+      const scheduleText = block.lines.join('\n');
+      newTextEntries[newId] = scheduleText;
+      return {
+        id: newId,
+        dayNumber: idx + 1,
+        type: block.type,
+        title: block.title,
+        items: parseScheduleLines(scheduleText, newId),
+      };
+    });
+
+    const currentDays = formData.itineraryDays || [];
+    const targetIdx = currentDays.findIndex((d) => d.id === dayId);
+    const remainingAfter = targetIdx >= 0 ? currentDays.slice(targetIdx + 1) : [];
+    const defaultTrailing = INITIAL_ITINERARY_TEMPLATE.itineraryDays.slice(1);
+    const isUntouchedDefaultTrailing =
+      targetIdx === 0 &&
+      remainingAfter.length === defaultTrailing.length &&
+      remainingAfter.every(
+        (d, i) => d.id === defaultTrailing[i].id && d.title === defaultTrailing[i].title
+      );
+
+    const nextList =
+      targetIdx >= 0
+        ? [
+            ...currentDays.slice(0, targetIdx),
+            ...parsedDays,
+            ...(isUntouchedDefaultTrailing ? [] : remainingAfter),
+          ]
+        : [...currentDays, ...parsedDays];
+
+    const renumbered = renumberSchedule(nextList);
+
+    setDayScheduleTexts((prev) => {
+      const next = { ...prev };
+      delete next[dayId];
+      if (isUntouchedDefaultTrailing) {
+        remainingAfter.forEach((d) => {
+          delete next[d.id];
+        });
+      }
+      return { ...next, ...newTextEntries };
+    });
+
+    updateData((prev) => ({
+      ...prev,
+      itineraryDays: renumbered,
+    }));
+
+    const dayCount = parsedDays.filter((d) => d.type !== 'night').length;
+    const nightCount = parsedDays.filter((d) => d.type === 'night').length;
+    const parts: string[] = [];
+    if (dayCount > 0) parts.push(`${dayCount} ${dayCount === 1 ? 'Day' : 'Days'}`);
+    if (nightCount > 0) parts.push(`${nightCount} ${nightCount === 1 ? 'Night' : 'Nights'}`);
+    setSaveStatus(`Auto-detected and added ${parts.join(' & ')} to Section 7!`);
+    setTimeout(() => setSaveStatus(null), 4000);
   };
 
   // Helper to compute upcoming date in YYYY-MM-DD
@@ -417,6 +725,11 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
   };
 
   const handleRemovePriceTier = (id: string) => {
+    setTierIncludesTexts((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
     updateData((prev) => ({
       ...prev,
       priceTiers: (prev.priceTiers || []).filter((t) => t.id !== id)
@@ -657,6 +970,7 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
       map[d.id] = d.items.map((it) => (it.time ? `${it.time} - ${it.activity}` : it.activity)).join('\n');
     });
     setDayScheduleTexts(map);
+    setTierIncludesTexts({});
     setSaveStatus('Template reset to Sailung sample data');
     setTimeout(() => setSaveStatus(null), 3000);
     setIsResetConfirmOpen(false);
@@ -1262,6 +1576,54 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
                 placeholder="e.g. 25"
                 className="w-full px-3 py-2 text-xs bg-[#FAF8F5] border border-[#E5E1DB] rounded-xl focus:bg-white focus:outline-[#E08828]"
               />
+            </div>
+
+            {/* Departure Type */}
+            <div>
+              <label className="text-[11px] font-bold text-[#5A5551] uppercase tracking-wider block mb-1">
+                Departure Type
+              </label>
+              <select
+                value={formData.isCustomTrek ? 'custom' : 'fixed'}
+                onChange={(e) => {
+                  const isCustom = e.target.value === 'custom';
+                  updateData((prev) => {
+                    const isDefaultGuideline =
+                      (prev.participationGuidelines || '').trim() ===
+                      INITIAL_ITINERARY_TEMPLATE.participationGuidelines.trim();
+                    const nextGuideline = isCustom
+                      ? isDefaultGuideline
+                        ? ''
+                        : prev.participationGuidelines
+                      : !prev.participationGuidelines
+                      ? INITIAL_ITINERARY_TEMPLATE.participationGuidelines
+                      : prev.participationGuidelines;
+                    const nextDate = isCustom
+                      ? prev.hikeDate || 'Flexible Dates'
+                      : prev.hikeDate === 'Flexible Dates'
+                      ? ''
+                      : prev.hikeDate;
+                    return {
+                      ...prev,
+                      isCustomTrek: isCustom,
+                      participationGuidelines: nextGuideline,
+                      hikeDate: nextDate,
+                    };
+                  });
+                  if (isCustom) {
+                    setDatePickerMode('custom');
+                  }
+                }}
+                className="w-full px-3 py-2 text-xs bg-[#FAF8F5] border border-[#E5E1DB] rounded-xl focus:bg-white focus:outline-[#E08828]"
+              >
+                <option value="fixed">Fixed Departure (Group)</option>
+                <option value="custom">Custom Trek (Flexible Dates)</option>
+              </select>
+              <span className="text-[10px] text-[#8B8680] block mt-1">
+                {formData.isCustomTrek
+                  ? 'Shown in Custom Treks on homepage; age guideline hidden by default'
+                  : 'Shown under Upcoming Fixed Departures'}
+              </span>
             </div>
           </div>
 
@@ -2013,33 +2375,86 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {/* Section 4: Cost Includes */}
           <div className="bg-gradient-to-br from-white to-emerald-50/50 p-5 rounded-2xl border-2 border-emerald-200/80 border-l-4 border-l-emerald-500 shadow-2xs space-y-3">
-            <div className="flex items-center justify-between pb-2 border-b border-emerald-100">
-              <div className="flex items-center gap-2">
-                <span className="w-6 h-6 rounded-lg bg-emerald-600 text-white flex items-center justify-center text-xs font-black shadow-2xs">
-                  4
-                </span>
-                <h3 className="text-sm font-bold text-emerald-950">Cost Includes</h3>
-              </div>
-              <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                {(formData.costIncludes || []).length} Items Listed
-              </span>
-            </div>
+            {(() => {
+              const tiersWithIncludes = (formData.priceTiers || []).filter((t) =>
+                Array.isArray(t.includes)
+              );
+              const totalIncludedItems =
+                tiersWithIncludes.reduce((sum, t) => sum + (t.includes?.length || 0), 0) +
+                (formData.costIncludes || []).length;
 
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-[11px]">
-                <label className="font-bold text-[#5A5551] uppercase tracking-wider">
-                  List Items (1 per line)
-                </label>
-                <span className="text-[#8B8680] text-[10px]">Bullets & dashes automatically cleaned</span>
-              </div>
-              <textarea
-                rows={6}
-                value={includesInputText}
-                onChange={(e) => handleIncludesTextChange(e.target.value)}
-                placeholder={`e.g.\nRound trip Bus/EV transportation from Kathmandu\n1 Night Hotel/Lodge accommodation (Twin sharing)\nDinner & morning breakfast\nExperienced guide & medical first-aid kit\nLocal permits & club coordination`}
-                className="w-full px-3.5 py-2.5 text-xs bg-[#FAF8F5] border border-emerald-200 rounded-xl focus:bg-white focus:outline-emerald-500 font-normal leading-relaxed text-[#1F1F1F]"
-              />
-            </div>
+              return (
+                <>
+                  <div className="flex items-center justify-between pb-2 border-b border-emerald-100">
+                    <div className="flex items-center gap-2">
+                      <span className="w-6 h-6 rounded-lg bg-emerald-600 text-white flex items-center justify-center text-xs font-black shadow-2xs">
+                        4
+                      </span>
+                      <h3 className="text-sm font-bold text-emerald-950">Cost Includes</h3>
+                    </div>
+                    <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
+                      {totalIncludedItems} Items Listed
+                    </span>
+                  </div>
+
+                  {tiersWithIncludes.length > 0 && (
+                    <div className="space-y-3">
+                      {tiersWithIncludes.map((tier) => (
+                        <div
+                          key={tier.id}
+                          className="p-3 bg-white/90 rounded-xl border border-emerald-200 space-y-1.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="text-xs font-bold text-emerald-950 truncate">
+                                {tier.label || 'Package'}
+                              </span>
+                              <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 shrink-0">
+                                {formData.currency} {Number(tier.price || 0).toLocaleString()}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveTierIncludes(tier.id)}
+                              className="text-neutral-400 hover:text-rose-500 p-0.5 cursor-pointer"
+                              title="Remove package inclusion list"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                          <textarea
+                            rows={4}
+                            value={tierIncludesTexts[tier.id] ?? (tier.includes || []).join('\n')}
+                            onChange={(e) => handleTierIncludesTextChange(tier.id, e.target.value)}
+                            placeholder="1 inclusion item per line"
+                            className="w-full px-3 py-2 text-xs bg-[#FAF8F5] border border-emerald-200 rounded-lg focus:bg-white focus:outline-emerald-500 font-normal leading-relaxed text-[#1F1F1F]"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <label className="font-bold text-[#5A5551] uppercase tracking-wider">
+                        {tiersWithIncludes.length > 0
+                          ? 'General / Shared Inclusions (Optional)'
+                          : 'List Items (1 per line)'}
+                      </label>
+                      <span className="text-[#8B8680] text-[10px]">Bullets & dashes automatically cleaned</span>
+                    </div>
+                    <textarea
+                      rows={tiersWithIncludes.length > 0 ? 3 : 6}
+                      value={includesInputText}
+                      onChange={(e) => handleIncludesTextChange(e.target.value)}
+                      onPaste={handleIncludesPaste}
+                      placeholder={`e.g.\nRound trip Bus/EV transportation from Kathmandu\n1 Night Hotel/Lodge accommodation (Twin sharing)\nDinner & morning breakfast\nExperienced guide & medical first-aid kit\nLocal permits & club coordination`}
+                      className="w-full px-3.5 py-2.5 text-xs bg-[#FAF8F5] border border-emerald-200 rounded-xl focus:bg-white focus:outline-emerald-500 font-normal leading-relaxed text-[#1F1F1F]"
+                    />
+                  </div>
+                </>
+              );
+            })()}
           </div>
 
           {/* Section 5: Cost Excludes */}
@@ -2289,6 +2704,7 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
                     rows={6}
                     value={dayScheduleTexts[day.id] || ''}
                     onChange={(e) => handleDayScheduleTextChange(day.id, e.target.value)}
+                    onPaste={(e) => handleDaySchedulePaste(day.id, e)}
                     placeholder={
                       isNight
                         ? `e.g.\n08:00 PM - Meeting at Sundhara & Attendance\n08:30 PM - Overnight bus departs Kathmandu\n11:30 PM - Highway tea & refreshment break`
@@ -2349,12 +2765,24 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
 
           <div className="space-y-4 text-xs">
             <div>
-              <label className="font-bold text-[#5A5551] block mb-1">
-                Participation Fitness & Age Requirements
-              </label>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="font-bold text-[#5A5551] block">
+                  Participation Fitness & Age Requirements
+                </label>
+                {formData.isCustomTrek && (
+                  <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-md">
+                    Hidden by default for Custom Treks (leave blank to hide)
+                  </span>
+                )}
+              </div>
               <textarea
                 rows={3}
                 value={formData.participationGuidelines || ''}
+                placeholder={
+                  formData.isCustomTrek
+                    ? 'Leave blank to hide participation & age guideline on Custom Treks, or enter a custom note...'
+                    : ''
+                }
                 onChange={(e) =>
                   updateData((prev) => ({ ...prev, participationGuidelines: e.target.value }))
                 }

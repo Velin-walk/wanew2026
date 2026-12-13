@@ -2,6 +2,7 @@ export interface PriceTier {
   id: string;
   label: string;
   price: number;
+  includes?: string[];
 }
 
 export interface AddOnItem {
@@ -37,6 +38,7 @@ export interface TrekFaqItem {
 
 export interface TrekItineraryData {
   status?: 'draft' | 'published' | 'archived' | string;
+  isCustomTrek?: boolean;
   schedule?: any;
   // Section 1: Basic Information
   hikeNumber: string;
@@ -279,7 +281,15 @@ export const normalizeItineraryData = (raw?: Partial<TrekItineraryData> | null):
     return hasRawData ? [] : [...INITIAL_ITINERARY_TEMPLATE.itineraryDays];
   })();
 
+  const isCustom = Boolean(
+    d.isCustomTrek ||
+    d.is_custom_trek ||
+    d.departureType === 'custom' ||
+    String(d.category || '').toLowerCase().includes('custom')
+  );
+
   return {
+    isCustomTrek: isCustom,
     hikeNumber: rawHikeNum,
     title: rawTitle,
     category: d.category || 'Overnight Bus Hikes',
@@ -342,7 +352,12 @@ export const normalizeItineraryData = (raw?: Partial<TrekItineraryData> | null):
             : note
         )
       : [...INITIAL_ITINERARY_TEMPLATE.bookingNotes],
-    participationGuidelines: d.participationGuidelines ?? INITIAL_ITINERARY_TEMPLATE.participationGuidelines,
+    participationGuidelines:
+      d.participationGuidelines !== undefined
+        ? d.participationGuidelines
+        : isCustom
+        ? ''
+        : INITIAL_ITINERARY_TEMPLATE.participationGuidelines,
     safetyRules: Array.isArray(d.safetyRules) ? d.safetyRules : [...INITIAL_ITINERARY_TEMPLATE.safetyRules],
     helpContacts: Array.isArray(d.helpContacts) ? d.helpContacts : [...INITIAL_ITINERARY_TEMPLATE.helpContacts],
     faqs: Array.isArray(d.faqs) ? d.faqs : [],
@@ -639,7 +654,16 @@ export function generateWhatsAppSummary(hike: SavedHikeRecord | TrekItineraryDat
     .map((tier) => `  • *${tier.label}*: ${data.currency} ${tier.price.toLocaleString()}`)
     .join('\n');
 
-  const inclusions = (data.costIncludes || []).map((inc) => `  ✅ ${inc}`).join('\n');
+  const tierInclusions = (data.priceTiers || [])
+    .filter((t) => Array.isArray(t.includes) && t.includes.length > 0)
+    .map(
+      (t) =>
+        `  *${t.label} (${data.currency} ${Number(t.price).toLocaleString()}):*\n` +
+        t.includes!.map((inc) => `    ✅ ${inc}`).join('\n')
+    )
+    .join('\n');
+  const flatInclusions = (data.costIncludes || []).map((inc) => `  ✅ ${inc}`).join('\n');
+  const inclusions = [tierInclusions, flatInclusions].filter(Boolean).join('\n');
   const exclusions = (data.costExcludes || []).map((exc) => `  ❌ ${exc}`).join('\n');
 
   const schedule = (data.itineraryDays || [])

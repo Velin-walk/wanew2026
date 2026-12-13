@@ -309,15 +309,50 @@ export const ItineraryPreview: React.FC<ItineraryPreviewProps> = ({
       }
 
       // Cost Includes
-      if (data.costIncludes && data.costIncludes.length > 0) {
+      const pdfTiersWithIncludes = (data.priceTiers || []).filter(
+        (t) => Array.isArray(t.includes) && t.includes.length > 0
+      );
+      if (pdfTiersWithIncludes.length > 0 || (data.costIncludes && data.costIncludes.length > 0)) {
         drawSectionHeading('Cost Includes (What is Included)', 6, 95, 70);
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(9);
-        doc.setTextColor(50, 50, 50);
-        data.costIncludes.forEach((inc) => {
-          const splitInc = doc.splitTextToSize(`• ${inc}`, 175);
-          drawWrappedText(splitInc, 15, 4.8, 1);
+        pdfTiersWithIncludes.forEach((tier) => {
+          checkPageOverflow(10);
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(9.2);
+          doc.setTextColor(6, 95, 70);
+          doc.text(
+            `${tier.label || 'Package'} (${data.currency} ${Number(tier.price || 0).toLocaleString()})`,
+            15,
+            y
+          );
+          y += 5;
+
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(9);
+          doc.setTextColor(50, 50, 50);
+          (tier.includes || []).forEach((inc) => {
+            const splitInc = doc.splitTextToSize(`• ${inc}`, 172);
+            drawWrappedText(splitInc, 18, 4.8, 1);
+          });
+          y += 2;
         });
+
+        if (data.costIncludes && data.costIncludes.length > 0) {
+          if (pdfTiersWithIncludes.length > 0) {
+            checkPageOverflow(9);
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(9.2);
+            doc.setTextColor(6, 95, 70);
+            doc.text('General Inclusions', 15, y);
+            y += 5;
+          }
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(9);
+          doc.setTextColor(50, 50, 50);
+          data.costIncludes.forEach((inc) => {
+            const splitInc = doc.splitTextToSize(`• ${inc}`, 175);
+            drawWrappedText(splitInc, 15, 4.8, 1);
+          });
+        }
         y += 4;
       }
 
@@ -382,22 +417,34 @@ export const ItineraryPreview: React.FC<ItineraryPreviewProps> = ({
 
           if (day.items && day.items.length > 0) {
             day.items.forEach((item) => {
-              doc.setFont('helvetica', 'bold');
-              doc.setFontSize(8.8);
-              const timeLines = doc.splitTextToSize(item.time || '---', 27);
-              doc.setFont('helvetica', 'normal');
-              const activityLines = doc.splitTextToSize(item.activity || '', 142);
-              const needed = Math.max(timeLines.length, activityLines.length) * 4.6 + 1.5;
-              checkPageOverflow(needed);
+              if (item.time) {
+                doc.setFont('helvetica', 'bold');
+                doc.setFontSize(8.8);
+                const timeLines = doc.splitTextToSize(item.time, 27);
+                doc.setFont('helvetica', 'normal');
+                const activityLines = doc.splitTextToSize(item.activity || '', 142);
+                const needed = Math.max(timeLines.length, activityLines.length) * 4.6 + 1.5;
+                checkPageOverflow(needed);
 
-              doc.setFont('helvetica', 'bold');
-              doc.setTextColor(122, 186, 66);
-              doc.text(timeLines, 18, y);
+                doc.setFont('helvetica', 'bold');
+                doc.setTextColor(122, 186, 66);
+                doc.text(timeLines, 18, y);
 
-              doc.setFont('helvetica', 'normal');
-              doc.setTextColor(50, 50, 50);
-              doc.text(activityLines, 48, y);
-              y += needed;
+                doc.setFont('helvetica', 'normal');
+                doc.setTextColor(50, 50, 50);
+                doc.text(activityLines, 48, y);
+                y += needed;
+              } else {
+                doc.setFont('helvetica', 'normal');
+                doc.setFontSize(8.8);
+                const activityLines = doc.splitTextToSize(`• ${item.activity || ''}`, 172);
+                const needed = activityLines.length * 4.6 + 1.5;
+                checkPageOverflow(needed);
+
+                doc.setTextColor(50, 50, 50);
+                doc.text(activityLines, 18, y);
+                y += needed;
+              }
             });
           }
           y += 3.5;
@@ -872,14 +919,63 @@ export const ItineraryPreview: React.FC<ItineraryPreviewProps> = ({
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
               <span>Cost Includes</span>
             </h3>
-            <ul className="space-y-2.5">
-              {data.costIncludes.map((item, idx) => (
-                <li key={idx} className="flex items-start gap-2.5 text-xs text-[#3D3A37] leading-relaxed">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mt-1.5 shrink-0" />
-                  <span>{item}</span>
-                </li>
-              ))}
-            </ul>
+            {(() => {
+              const tiersWithIncludes = (data.priceTiers || []).filter(
+                (t) => Array.isArray(t.includes) && t.includes.length > 0
+              );
+              if (tiersWithIncludes.length === 0) {
+                return (
+                  <ul className="space-y-2.5">
+                    {data.costIncludes.map((item, idx) => (
+                      <li key={idx} className="flex items-start gap-2.5 text-xs text-[#3D3A37] leading-relaxed">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mt-1.5 shrink-0" />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                );
+              }
+              return (
+                <div className="space-y-4">
+                  {tiersWithIncludes.map((tier, tIdx) => (
+                    <div
+                      key={tier.id || tIdx}
+                      className="p-3.5 rounded-2xl bg-emerald-50/50 border border-emerald-100 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-emerald-100">
+                        <span className="text-xs font-black text-emerald-950">{tier.label}</span>
+                        <span className="text-[11px] font-bold text-emerald-700 shrink-0">
+                          {data.currency} {Number(tier.price || 0).toLocaleString()}
+                        </span>
+                      </div>
+                      <ul className="space-y-1.5">
+                        {(tier.includes || []).map((item, idx) => (
+                          <li key={idx} className="flex items-start gap-2 text-xs text-[#3D3A37] leading-relaxed">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mt-1.5 shrink-0" />
+                            <span>{item}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                  {data.costIncludes && data.costIncludes.length > 0 && (
+                    <div className="space-y-2 pt-1">
+                      <span className="text-[11px] font-bold text-emerald-800 uppercase tracking-wider block">
+                        General Inclusions
+                      </span>
+                      <ul className="space-y-2">
+                        {data.costIncludes.map((item, idx) => (
+                          <li key={idx} className="flex items-start gap-2.5 text-xs text-[#3D3A37] leading-relaxed">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mt-1.5 shrink-0" />
+                            <span>{item}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
 
           {/* Exclusions */}
@@ -951,9 +1047,11 @@ export const ItineraryPreview: React.FC<ItineraryPreviewProps> = ({
                       key={item.id}
                       className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3 p-2.5 rounded-xl bg-[#FAF8F5] text-xs"
                     >
-                      <span className="font-bold text-[#E08828] shrink-0 w-24">
-                        {item.time}
-                      </span>
+                      {item.time && (
+                        <span className="font-bold text-[#E08828] shrink-0 w-24">
+                          {item.time}
+                        </span>
+                      )}
                       <span className="text-[#3D3A37]">{item.activity}</span>
                     </div>
                   ))}

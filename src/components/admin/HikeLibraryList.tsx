@@ -35,6 +35,7 @@ import {
 import { ShareHikeModal } from './ShareHikeModal';
 import { apiFetch } from '../../services/api';
 import { parseEventDate, isHikeCompleted } from '../../adminUtils';
+import { isCustomTrek } from '../../utils/trekUtils';
 
 interface HikeLibraryListProps {
   hikes: SavedHikeRecord[];
@@ -168,6 +169,10 @@ export const HikeLibraryList: React.FC<HikeLibraryListProps> = ({
     const past: SavedHikeRecord[] = [];
 
     filteredHikes.forEach((h) => {
+      if (isCustomTrek(h)) {
+        upcoming.push(h);
+        return;
+      }
       const rawDate = h.data?.hikeDate || (h.data as any)?.date || h.data?.schedule?.eventDate || '';
       const dt = parseEventDate(rawDate);
       if (dt && dt.getTime() >= todayMs) {
@@ -533,9 +538,16 @@ export const HikeLibraryList: React.FC<HikeLibraryListProps> = ({
 
                       {/* Category */}
                       <td className="py-3 px-3 align-middle">
-                        <span className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#FAF8F5] text-[#5A5551] border border-[#E5E1DB] inline-block whitespace-nowrap">
-                          {hike.category}
-                        </span>
+                        <div className="flex flex-col items-start gap-1">
+                          <span className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#FAF8F5] text-[#5A5551] border border-[#E5E1DB] inline-block whitespace-nowrap">
+                            {hike.category}
+                          </span>
+                          {isCustomTrek(hike) && (
+                            <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 whitespace-nowrap">
+                              Custom Trek
+                            </span>
+                          )}
+                        </div>
                       </td>
 
                       {/* Date & Meeting Location */}

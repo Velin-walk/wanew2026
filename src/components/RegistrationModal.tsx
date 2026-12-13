@@ -3,7 +3,7 @@ import { Trek, TeamMember, BookingFormData, Booking } from '../types';
 import { triggerHaptic } from '../utils/haptics';
 import { MiniPrayerFlags } from './NepaliPrayerFlags';
 import { useCitizenPricing, isNepalPhoneNumber } from '../hooks/useCitizenPricing';
-import { isMultiDayTrek } from '../utils/trekUtils';
+import { isMultiDayTrek, isCustomTrek } from '../utils/trekUtils';
 import {
   X,
   MapPin,
@@ -471,7 +471,11 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
   useEffect(() => {
     if (trek) {
       setSelectedTrekId(trek.id);
-      setSelectedDate(trek.date);
+      if (isCustomTrek(trek) && (!trek.date || /flexible/i.test(trek.date))) {
+        setSelectedDate('');
+      } else {
+        setSelectedDate(trek.date);
+      }
     }
     if (userEmail) {
       setEmail(userEmail);
@@ -483,7 +487,11 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
     setSelectedTrekId(newId);
     const matched = availableTreks.find((t) => t.id === newId);
     if (matched) {
-      setSelectedDate(matched.date);
+      if (isCustomTrek(matched) && (!matched.date || /flexible/i.test(matched.date))) {
+        setSelectedDate('');
+      } else {
+        setSelectedDate(matched.date);
+      }
     }
   };
 
@@ -1065,12 +1073,13 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
 
                   <div>
                     <label className="block text-[11px] font-semibold text-[#5A534A] mb-1">
-                      Departure Date *
+                      {isCustomTrek(activeTrek) ? 'Preferred Start Date *' : 'Departure Date *'}
                     </label>
                     <input
-                      type="text"
+                      type={isCustomTrek(activeTrek) ? 'date' : 'text'}
                       id="dateSelect"
                       value={selectedDate}
+                      min={isCustomTrek(activeTrek) ? new Date().toISOString().split('T')[0] : undefined}
                       onChange={(e) => setSelectedDate(e.target.value)}
                       required
                       placeholder="e.g. 28 March 2026"

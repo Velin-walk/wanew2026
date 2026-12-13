@@ -40,7 +40,7 @@ import { MiniPrayerFlags } from './NepaliPrayerFlags';
 import { useCitizenPricing } from '../hooks/useCitizenPricing';
 import { useAuth } from '../context/AuthContext';
 import { isAdminEmail } from '../adminUtils';
-import { isMultiDayTrek, getWhatsAppPriceEnquiryUrl } from '../utils/trekUtils';
+import { isMultiDayTrek, isCustomTrek, getWhatsAppPriceEnquiryUrl } from '../utils/trekUtils';
 
 interface ItineraryModalProps {
   isOpen: boolean;
@@ -335,6 +335,8 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
 
   const diffBadge = getDifficultyBadge(dbData?.overview?.difficulty || trek.difficulty);
   const isMultiDay = isMultiDayTrek(trek);
+  const isCustom = isCustomTrek(trek);
+  const hidePriceTiersForEnquiry = isMultiDay && !(isCustom && dbData?.priceTiers && dbData.priceTiers.length > 0);
   const whatsappEnquiryUrl = getWhatsAppPriceEnquiryUrl(trek);
   const formattedPrice = formatPrice(trek.price);
   const execStatus = trek.data?.execution_status;
@@ -999,7 +1001,7 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
                     {isSaturdayHike ? 'Package Pricing' : 'Package Pricing & Logistics'}
                   </h3>
                   <p className="text-[11px] text-[#6A645D] font-medium">
-                    {isMultiDay
+                    {hidePriceTiersForEnquiry
                       ? 'Contact our team on WhatsApp for custom dates, group rates & package details'
                       : isSaturdayHike
                       ? 'Guided hike with certified trail leaders (see inclusions & exclusions below)'
@@ -1008,14 +1010,14 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
                 </div>
               </div>
 
-              {!isMultiDay && (
+              {!hidePriceTiersForEnquiry && (
                 <span className="text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
                   Transparent Rates
                 </span>
               )}
             </div>
 
-            {isMultiDay ? (
+            {hidePriceTiersForEnquiry ? (
               <div className="p-4 sm:p-5 rounded-xl bg-gradient-to-r from-[#F3FBF5] to-[#FAF8F5] border-2 border-[#25D366]/35 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div className="space-y-1">
                   <span className="text-xs font-black text-[#1F1F1F] block">
@@ -1121,31 +1123,82 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
                     What is Included
                   </h4>
                 </div>
-                <ul className="space-y-2.5">
-                  {dbData?.costIncludes && dbData.costIncludes.length > 0 ? (
-                    dbData.costIncludes.map((item, idx) => (
-                      <li key={idx} className="flex items-start gap-2.5 text-xs text-[#2E2B28] leading-relaxed font-medium">
-                        <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                        <span>{item}</span>
-                      </li>
-                    ))
-                  ) : (
-                    <>
-                      <li className="flex items-start gap-2.5 text-xs text-[#2E2B28] leading-relaxed font-medium">
-                        <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                        <span>Chartered round-trip transportation from Kathmandu</span>
-                      </li>
-                      <li className="flex items-start gap-2.5 text-xs text-[#2E2B28] leading-relaxed font-medium">
-                        <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                        <span>Experienced, wilderness first-aid-certified coordinator</span>
-                      </li>
-                      <li className="flex items-start gap-2.5 text-xs text-[#2E2B28] leading-relaxed font-medium">
-                        <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                        <span>Group medical kit & emergency trail communications</span>
-                      </li>
-                    </>
-                  )}
-                </ul>
+                {(() => {
+                  const tiersWithIncludes = (dbData?.priceTiers || []).filter(
+                    (t) => Array.isArray(t.includes) && t.includes.length > 0
+                  );
+                  if (tiersWithIncludes.length > 0) {
+                    return (
+                      <div className="space-y-3">
+                        {tiersWithIncludes.map((tier, tIdx) => (
+                          <div
+                            key={tier.id || tIdx}
+                            className="p-3.5 rounded-xl bg-emerald-50/45 border border-emerald-100 space-y-2"
+                          >
+                            <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-emerald-100">
+                              <span className="text-xs font-black text-emerald-950">
+                                {tier.label}
+                              </span>
+                              <span className="text-[11px] font-bold text-emerald-700 shrink-0">
+                                {dbData?.currency || 'NPR'} {Number(tier.price || 0).toLocaleString()}
+                              </span>
+                            </div>
+                            <ul className="space-y-1.5">
+                              {(tier.includes || []).map((item, idx) => (
+                                <li key={idx} className="flex items-start gap-2 text-xs text-[#2E2B28] leading-relaxed font-medium">
+                                  <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                                  <span>{item}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ))}
+                        {dbData?.costIncludes && dbData.costIncludes.length > 0 && (
+                          <div className="space-y-2 pt-1">
+                            <span className="text-[11px] font-bold text-emerald-900 uppercase tracking-wide block">
+                              General Inclusions
+                            </span>
+                            <ul className="space-y-2">
+                              {dbData.costIncludes.map((item, idx) => (
+                                <li key={idx} className="flex items-start gap-2.5 text-xs text-[#2E2B28] leading-relaxed font-medium">
+                                  <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                                  <span>{item}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  }
+                  return (
+                    <ul className="space-y-2.5">
+                      {dbData?.costIncludes && dbData.costIncludes.length > 0 ? (
+                        dbData.costIncludes.map((item, idx) => (
+                          <li key={idx} className="flex items-start gap-2.5 text-xs text-[#2E2B28] leading-relaxed font-medium">
+                            <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                            <span>{item}</span>
+                          </li>
+                        ))
+                      ) : (
+                        <>
+                          <li className="flex items-start gap-2.5 text-xs text-[#2E2B28] leading-relaxed font-medium">
+                            <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                            <span>Chartered round-trip transportation from Kathmandu</span>
+                          </li>
+                          <li className="flex items-start gap-2.5 text-xs text-[#2E2B28] leading-relaxed font-medium">
+                            <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                            <span>Experienced, wilderness first-aid-certified coordinator</span>
+                          </li>
+                          <li className="flex items-start gap-2.5 text-xs text-[#2E2B28] leading-relaxed font-medium">
+                            <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                            <span>Group medical kit & emergency trail communications</span>
+                          </li>
+                        </>
+                      )}
+                    </ul>
+                  );
+                })()}
               </div>
 
               {/* Cost Exclusions */}

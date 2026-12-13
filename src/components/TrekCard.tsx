@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { useCitizenPricing } from '../hooks/useCitizenPricing';
 import { MiniPrayerFlags } from './NepaliPrayerFlags';
 import { getEventPhotos } from '../data/defaultItineraryTemplate';
-import { isMultiDayTrek } from '../utils/trekUtils';
+import { isMultiDayTrek, isCustomTrek } from '../utils/trekUtils';
 
 const TrekPhotosModal = lazy(() =>
   import('./TrekPhotosModal').then((m) => ({ default: m.TrekPhotosModal }))
@@ -67,6 +67,7 @@ export const TrekCard: React.FC<TrekCardProps> = React.memo(({
   }, [trek.id, trek.participants, trek.participants_by_gender?.total]);
   const { formatPrice } = useCitizenPricing();
   const isMultiDay = isMultiDayTrek(trek);
+  const isCustom = isCustomTrek(trek);
   const priceInfo = formatPrice(trek.price);
 
   const isEventDayOrOnward = () => {
@@ -349,32 +350,39 @@ export const TrekCard: React.FC<TrekCardProps> = React.memo(({
           <MiniPrayerFlags variant="draped" count={5} />
         </div>
         
-        {/* Price Tag (Hidden for Multi-Day Treks; Filtered for Nepali Citizens vs International Visitors) */}
-        {!isMultiDay && priceInfo.isAvailable && (
-          <div
-            className={`absolute bottom-3 right-3 text-white text-[10px] font-bold px-2 py-1 rounded-md shadow-sm border border-white/20 select-none ${
-              priceInfo.isInternational
-                ? 'bg-[#1E40AF] hover:bg-[#1D4ED8] cursor-pointer'
-                : 'bg-[#E08828]'
-            }`}
-            title={
-              priceInfo.isInternational
-                ? 'Click to inquire about international rates on WhatsApp'
-                : 'Rate for Nepali Citizens'
-            }
-            onClick={(e) => {
-              if (priceInfo.isInternational) {
-                e.stopPropagation();
-                const msg = encodeURIComponent(
-                  `Hi Walk Nepal Walk, I am an international visitor interested in Hike #${trek.hike_number || ''} (${trek.name}). Could you please share the international rates and details?`
-                );
-                window.open(`https://wa.me/9779803568612?text=${msg}`, '_blank');
+        {/* Price Tag (Hidden for Fixed Multi-Day Treks; Shown for Custom Treks with USD/rate; Filtered for Nepali Citizens vs International Visitors) */}
+        {(!isMultiDay || isCustom) && priceInfo.isAvailable && (() => {
+          const isUsdCustom = isCustom && (String(trek.price || '').toUpperCase().includes('USD') || dbData?.currency === 'USD');
+          const showWhatsappEnquiry = priceInfo.isInternational && !isUsdCustom;
+          const displayTag = isUsdCustom ? String(trek.price) : priceInfo.display;
+          return (
+            <div
+              className={`absolute bottom-3 right-3 text-white text-[10px] font-bold px-2 py-1 rounded-md shadow-sm border border-white/20 select-none ${
+                showWhatsappEnquiry
+                  ? 'bg-[#1E40AF] hover:bg-[#1D4ED8] cursor-pointer'
+                  : 'bg-[#E08828]'
+              }`}
+              title={
+                showWhatsappEnquiry
+                  ? 'Click to inquire about international rates on WhatsApp'
+                  : isUsdCustom
+                  ? 'Custom Trek Package Rate'
+                  : 'Rate for Nepali Citizens'
               }
-            }}
-          >
-            {priceInfo.display}
-          </div>
-        )}
+              onClick={(e) => {
+                if (showWhatsappEnquiry) {
+                  e.stopPropagation();
+                  const msg = encodeURIComponent(
+                    `Hi Walk Nepal Walk, I am an international visitor interested in Hike #${trek.hike_number || ''} (${trek.name}). Could you please share the international rates and details?`
+                  );
+                  window.open(`https://wa.me/9779803568612?text=${msg}`, '_blank');
+                }
+              }}
+            >
+              {displayTag}
+            </div>
+          );
+        })()}
 
         {/* Favorite Button on Image */}
         <button
@@ -445,7 +453,7 @@ export const TrekCard: React.FC<TrekCardProps> = React.memo(({
             <div className="flex items-center gap-2.5 text-xs text-[#8B8680] mt-1 flex-wrap">
               <span className="flex items-center gap-1 font-medium">
                 <Calendar className="w-3.5 h-3.5 text-[#E08828] shrink-0" />
-                {formatDate(trek.date)}
+                {isCustom ? (trek.date || 'Flexible Dates') : formatDate(trek.date)}
               </span>
               {trek.start_location && (
                 <span className="flex items-center gap-1 truncate max-w-[160px] font-medium">
@@ -480,50 +488,59 @@ export const TrekCard: React.FC<TrekCardProps> = React.memo(({
 
           <div>
             <span className="text-[9px] font-bold uppercase text-[#8B8680] tracking-wider block">
-              Slots
+              {isCustom ? 'Departure' : 'Slots'}
             </span>
             <span className="text-xs font-bold text-[#1F1F1F] mt-0.5 block">
-              {currentParticipants}/{trek.capacity}
+              {isCustom ? 'Private' : `${currentParticipants}/${trek.capacity}`}
             </span>
           </div>
         </div>
 
-        {/* Capacity Bar */}
-        <div className="mb-2.5">
-          <div className="w-full bg-[#E5E1DB] h-1.5 rounded-full overflow-hidden">
-            <div
-              className={`h-full rounded-full transition-all duration-300 ${
-                fillPercentage > 90
-                  ? 'bg-[#EF4444]'
-                  : fillPercentage > 70
-                  ? 'bg-[#E08828]'
-                  : 'bg-[#7ABA42]'
-              }`}
-              style={{ width: `${fillPercentage}%` }}
+        {isCustom ? (
+          <div className="mb-2.5 px-2.5 py-1.5 rounded-xl bg-indigo-50/70 border border-indigo-200/70 flex items-center justify-between text-[11px]">
+            <span className="font-bold text-indigo-800">Custom &amp; Flexible Dates</span>
+            <span className="text-[10px] font-semibold text-indigo-600">Private / Custom Pace</span>
+          </div>
+        ) : (
+          <>
+            {/* Capacity Bar */}
+            <div className="mb-2.5">
+              <div className="w-full bg-[#E5E1DB] h-1.5 rounded-full overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${
+                    fillPercentage > 90
+                      ? 'bg-[#EF4444]'
+                      : fillPercentage > 70
+                      ? 'bg-[#E08828]'
+                      : 'bg-[#7ABA42]'
+                  }`}
+                  style={{ width: `${fillPercentage}%` }}
+                />
+              </div>
+              <div className="flex justify-between items-center text-[10px] text-[#8B8680] mt-1">
+                <span>Roster status</span>
+                <span className="font-semibold text-[#1F1F1F]">
+                  {trek.capacity - currentParticipants > 0
+                    ? `${trek.capacity - currentParticipants} spots left`
+                    : 'Full roster'}
+                </span>
+              </div>
+            </div>
+
+            {/* Participant Stack */}
+            <ParticipantStack
+              participantsCount={filteredParticipants}
+              recentParticipants={rosterList.length > 0 ? rosterList : rawRecent}
+              totalCount={currentParticipants}
+              trekName={trek.name}
+              hikeNumber={trek.hike_number}
+              trekId={trek.id}
+              guideName={trek.leader || trek.team_leader}
+              assistantGuides={trek.assistant_guides || trek.assistant_guide}
+              onRosterSynced={setSyncedRoster}
             />
-          </div>
-          <div className="flex justify-between items-center text-[10px] text-[#8B8680] mt-1">
-            <span>Roster status</span>
-            <span className="font-semibold text-[#1F1F1F]">
-              {trek.capacity - currentParticipants > 0
-                ? `${trek.capacity - currentParticipants} spots left`
-                : 'Full roster'}
-            </span>
-          </div>
-        </div>
-
-        {/* Participant Stack */}
-        <ParticipantStack
-          participantsCount={filteredParticipants}
-          recentParticipants={rosterList.length > 0 ? rosterList : rawRecent}
-          totalCount={currentParticipants}
-          trekName={trek.name}
-          hikeNumber={trek.hike_number}
-          trekId={trek.id}
-          guideName={trek.leader || trek.team_leader}
-          assistantGuides={trek.assistant_guides || trek.assistant_guide}
-          onRosterSynced={setSyncedRoster}
-        />
+          </>
+        )}
 
         {/* Leader Info */}
         {trek.leader && (
@@ -623,6 +640,8 @@ export const TrekCard: React.FC<TrekCardProps> = React.memo(({
                 ? 'Cancelled'
                 : isCompleted
                 ? 'Completed'
+                : isCustom
+                ? 'Book Now'
                 : isFull
                 ? 'Waitlist'
                 : isClosedByAdmin

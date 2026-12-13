@@ -1,5 +1,24 @@
 import { Trek } from '../types';
 
+export function isCustomTrek(trek: Partial<Trek> | { data?: any; category?: string } | null | undefined): boolean {
+  if (!trek) return false;
+  const t: any = trek;
+  const data = (t.data && typeof t.data === 'object' ? t.data : {}) as any;
+  if (
+    Boolean(
+      t.is_custom_trek ||
+      t.isCustomTrek ||
+      data.isCustomTrek ||
+      data.is_custom_trek ||
+      data.departureType === 'custom'
+    )
+  ) {
+    return true;
+  }
+  const catStr = String(t.category || data.category || t.type_of_trail || '').toLowerCase();
+  return catStr.includes('custom');
+}
+
 export function isMultiDayTrek(trek: Partial<Trek> | null | undefined): boolean {
   if (!trek) return false;
   const data = (trek.data as any) || {};

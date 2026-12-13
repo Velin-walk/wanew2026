@@ -12,6 +12,7 @@ import { TrekCalendar } from '../components/TrekCalendar';
 
 import type { SubPageType } from '../components/InfoPagesModal';
 import { trackFilterChange, trackSearchQuery } from '../services/behaviorTracker';
+import { isCustomTrek } from '../utils/trekUtils';
 import {
   Search,
   Mountain,
@@ -216,7 +217,7 @@ export const TrekListScreen: React.FC<TrekListScreenProps> = React.memo(({
   activeInfoPage,
   onOpenInfoPage,
 }) => {
-  const [tripTypeFilter, setTripTypeFilter] = useState<'all' | 'treks' | 'overnight' | 'day'>('all');
+  const [tripTypeFilter, setTripTypeFilter] = useState<'all' | 'treks' | 'overnight' | 'day' | 'custom'>('all');
   const [saturdayOnly, setSaturdayOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [pastLimit, setPastLimit] = useState(25);
@@ -267,6 +268,7 @@ export const TrekListScreen: React.FC<TrekListScreenProps> = React.memo(({
           daysStr.includes('1 day') ||
           daysStr === '1');
 
+      if (deferredTripTypeFilter === 'custom' && !isCustomTrek(trek)) return false;
       if (deferredTripTypeFilter === 'treks' && !isMultiDayTrek) return false;
       if (deferredTripTypeFilter === 'overnight' && !isOvernight) return false;
       if (deferredTripTypeFilter === 'day' && !isDayHike) return false;
@@ -288,12 +290,13 @@ export const TrekListScreen: React.FC<TrekListScreenProps> = React.memo(({
     });
   }, [treks, savedOnly, favorites, deferredTripTypeFilter, deferredSaturdayOnly, deferredSearchQuery]);
 
-  // Separate upcoming vs past events based on calendar date
-  const { upcomingTreks, pastTreks } = useMemo(() => {
+  // Separate upcoming fixed departures, custom flexible treks, and past events
+  const { upcomingTreks, customTreks, pastTreks } = useMemo(() => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
     const upcoming: Trek[] = [];
+    const custom: Trek[] = [];
     const past: Trek[] = [];
     const seenIds = new Set<string>();
 
@@ -314,6 +317,11 @@ export const TrekListScreen: React.FC<TrekListScreenProps> = React.memo(({
       }
       if (tid) seenIds.add(tid);
 
+      if (isCustomTrek(trek)) {
+        custom.push(trek);
+        continue;
+      }
+
       const dt = parseTrekDate(getTrekDateStr(trek));
       if (!dt || dt.getTime() >= today.getTime()) {
         upcoming.push(trek);
@@ -330,6 +338,9 @@ export const TrekListScreen: React.FC<TrekListScreenProps> = React.memo(({
       return getHikeNum(b) - getHikeNum(a);
     });
 
+    // Sort custom treks (highest hike number first)
+    custom.sort((a, b) => getHikeNum(b) - getHikeNum(a));
+
     // Sort past descending (most recent past date first; ties broken by higher hike number first)
     past.sort((a, b) => {
       const da = parseTrekDate(getTrekDateStr(a))?.getTime() || 0;
@@ -338,7 +349,7 @@ export const TrekListScreen: React.FC<TrekListScreenProps> = React.memo(({
       return getHikeNum(b) - getHikeNum(a);
     });
 
-    return { upcomingTreks: upcoming, pastTreks: past };
+    return { upcomingTreks: upcoming, customTreks: custom, pastTreks: past };
   }, [filteredTreks]);
 
   const handleCalendarTrekSelect = useCallback((trek: Trek) => {
@@ -481,6 +492,7 @@ export const TrekListScreen: React.FC<TrekListScreenProps> = React.memo(({
                   { id: 'day', label: '1 Day Hikes' },
                   { id: 'overnight', label: 'Overnight' },
                   { id: 'treks', label: 'Multi-Day' },
+                  { id: 'custom', label: 'Custom Treks' },
                 ] as const
               ).map((item) => (
                 <button
@@ -646,8 +658,55 @@ export const TrekListScreen: React.FC<TrekListScreenProps> = React.memo(({
             </div>
           )}
 
-          {/* Banner if Trip Category filter is active and has no upcoming hikes */}
-          {tripTypeFilter !== 'all' && upcomingTreks.length === 0 && pastTreks.length > 0 && (
+          {/* 1.5 CUSTOM FLEXIBLE TREKS */}
+          {customTreks.length > 0 && (
+            <div className="space-y-3 pt-2">
+              <div className="flex items-center justify-between px-1 gap-2 flex-wrap">
+                <div>
+                  <h3 className="text-sm sm:text-base font-bold text-[#1F1F1F] flex items-center gap-1.5">
+                    <Mountain className="w-4 h-4 text-[#7ABA42]" />
+                    <span>Custom Treks</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200">
+                      Flexible Dates
+                    </span>
+                  </h3>
+                  <p className="text-[11px] text-[#8B8680]">
+                    Private &amp; customizable itineraries tailored for international &amp; flexible travelers
+                  </p>
+                </div>
+                <span className="text-xs font-semibold text-[#8B8680]">
+                  {customTreks.length} Available
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3.5 sm:gap-4 lg:gap-5 w-full">
+                {customTreks.map((trek, idx) => {
+                  const targetId = String(trek.id || idx);
+                  return (
+                    <div
+                      key={trek.id ? `custom-${trek.id}-${idx}` : `custom-trek-${idx}`}
+                      id={`trek-card-${targetId}`}
+                      className="rounded-2xl"
+                    >
+                      <TrekCard
+                        trek={trek}
+                        isFavorited={favorites.includes(trek.id)}
+                        onToggleFavorite={onToggleFavorite}
+                        onRegister={onRegister}
+                        onShare={onShare}
+                        onViewItinerary={onViewItinerary}
+                        onViewFaq={onViewFaq}
+                        onViewGallery={onViewGallery}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Banner if Trip Category filter is active and has no upcoming or custom hikes */}
+          {tripTypeFilter !== 'all' && upcomingTreks.length === 0 && customTreks.length === 0 && pastTreks.length > 0 && (
             <div className="bg-[#FAF8F5] border border-[#E5E1DB] rounded-xl p-3 sm:p-4 text-center">
               <p className="text-xs font-semibold text-[#5A5551]">
                 No upcoming hikes scheduled in this category right now.
@@ -661,7 +720,7 @@ export const TrekListScreen: React.FC<TrekListScreenProps> = React.memo(({
           {/* 2. PAST HIKES */}
           {pastTreks.length > 0 && (() => {
             const isCategoryActive = deferredTripTypeFilter !== 'all';
-            const isArchiveOpen = isCategoryActive || showPastEvents || upcomingTreks.length === 0;
+            const isArchiveOpen = isCategoryActive || showPastEvents || (upcomingTreks.length === 0 && customTreks.length === 0);
             return (
               <div className="pt-3 border-t border-[#F0EBE5] space-y-3">
                 {/* Full-width Himalayan prayer flag strip banner */}

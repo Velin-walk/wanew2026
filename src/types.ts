@@ -42,6 +42,7 @@ export interface Trek {
   title?: string;
   hike_date?: string;
   days_label?: string;
+  is_custom_trek?: boolean;
   data?: any;
 }
 
