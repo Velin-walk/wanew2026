@@ -80,7 +80,7 @@ const CellWithCopyBox: React.FC<CellWithCopyBoxProps> = ({
           className="flex-1 text-xs font-mono text-[#1F1F1F] bg-transparent focus:outline-none break-all resize-none w-full min-w-0 leading-snug py-0.5 overflow-hidden block"
         />
       ) : (
-        <span className="flex-1 text-xs font-mono text-[#1F1F1F] select-all break-all whitespace-normal leading-snug py-0.5 min-w-0 block">
+        <span className="flex-1 text-xs font-mono text-[#1F1F1F] select-all break-all whitespace-pre-wrap leading-snug py-0.5 min-w-0 block">
           {value}
         </span>
       )}
@@ -467,7 +467,12 @@ export const AdminLinkLibrary: React.FC<{ baseURL: string; treks: any[] }> = ({ 
             <tbody className="divide-y divide-[#F0EBE5]">
               {t1Rows.map((row, idx) => {
                 const baseLink = row.path.startsWith('http') ? row.path : `${baseURL}${row.path.startsWith('/') ? '' : '/'}${row.path}`;
-                const fullLink = row.isCustom ? baseLink : `${baseLink} Namaste! Here is the ${row.name} link please.`;
+                const isReviewForm = row.id === '1' || row.path === '/?page=reviews' || row.name === 'Rate and Review Form';
+                const fullLink = row.isCustom
+                  ? baseLink
+                  : isReviewForm
+                    ? `Namaste! 😀🙏\n\nWe would appreciate it if you could take a moment to rate your experience and share your feedback with us.\nPlease find the Rate & Review Form below:\n${baseLink}\nThank you for being a part of Walk Nepal Walk! ❤️`
+                    : `${baseLink} Namaste! Here is the ${row.name} link please.`;
 
                 return (
                   <tr key={row.id} className={`${idx % 2 === 0 ? 'bg-white' : 'bg-[#FAF8F5]'} hover:bg-[#FF6600]/15 transition-colors cursor-pointer`}>

@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { jsPDF } from 'jspdf';
+import html2canvas from 'html2canvas-pro';
 import {
   TrekItineraryData,
   normalizeItineraryData,
@@ -48,20 +49,22 @@ export const ItineraryPreview: React.FC<ItineraryPreviewProps> = ({
   const [selectedLightboxIndex, setSelectedLightboxIndex] = useState<number | null>(null);
   const photosStripRef = useRef<HTMLDivElement>(null);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
+  const [pdfNotice, setPdfNotice] = useState<{ type: 'warning' | 'error'; message: string } | null>(null);
+  const pdfContainerRef = useRef<HTMLDivElement>(null);
+  const [pdfRenderPhotos, setPdfRenderPhotos] = useState<Array<{ url: string; caption?: string }> | null>(null);
 
-  const loadImageForPdf = (url: string): Promise<{ dataUrl: string; width: number; height: number } | null> => {
-    return new Promise((resolve) => {
-      if (!url) {
-        resolve(null);
-        return;
-      }
-      const timeout = setTimeout(() => resolve(null), 3000);
+  const loadImageForPdf = async (url: string): Promise<string | null> => {
+    if (!url) return null;
+    if (url.startsWith('data:')) return url;
+
+    const fromImg = await new Promise<string | null>((resolve) => {
+      const timeout = setTimeout(() => resolve(null), 5000);
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.onload = () => {
         clearTimeout(timeout);
         try {
-          const maxW = 1200;
+          const maxW = 1400;
           const scale = img.width > maxW ? maxW / img.width : 1;
           const w = Math.max(1, Math.round(img.width * scale));
           const h = Math.max(1, Math.round(img.height * scale));
@@ -74,7 +77,7 @@ export const ItineraryPreview: React.FC<ItineraryPreviewProps> = ({
             return;
           }
           ctx.drawImage(img, 0, 0, w, h);
-          resolve({ dataUrl: canvas.toDataURL('image/jpeg', 0.85), width: w, height: h });
+          resolve(canvas.toDataURL('image/jpeg', 0.9));
         } catch {
           resolve(null);
         }
@@ -85,519 +88,268 @@ export const ItineraryPreview: React.FC<ItineraryPreviewProps> = ({
       };
       img.src = url;
     });
+
+    if (fromImg) return fromImg;
+
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      const res = await fetch(url, { mode: 'cors', signal: controller.signal });
+      clearTimeout(timer);
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      return await new Promise<string | null>((resolve) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(blob);
+      });
+    } catch {
+      return null;
+    }
   };
 
   const handleDownloadPDF = async () => {
     if (isGeneratingPdf) return;
     setIsGeneratingPdf(true);
+    setPdfNotice(null);
     try {
+      // Pre-load all photos as data URLs so html2canvas renders them crisply without CORS taint
+      const rawPhotos = getEventPhotos(data.coverImageUrl);
+      const loadedUrls = await Promise.all(rawPhotos.map((p) => loadImageForPdf(p.url)));
+      const failedPhotos: string[] = [];
+      const preparedPhotos = rawPhotos
+        .map((p, idx) => {
+          const loaded = loadedUrls[idx];
+          if (!loaded) {
+            failedPhotos.push(p.url);
+            console.warn('[ItineraryPreview PDF] Failed to load photo (CORS/network):', p.url);
+          }
+          return { url: loaded || '', caption: p.caption };
+        })
+        .filter((p) => Boolean(p.url));
+
+      if (failedPhotos.length > 0) {
+        setPdfNotice({
+          type: 'warning',
+          message: `${failedPhotos.length} photo${failedPhotos.length > 1 ? 's' : ''} could not be embedded in the PDF due to image CORS restrictions.`,
+        });
+        setTimeout(() => setPdfNotice(null), 6000);
+      }
+
+      setPdfRenderPhotos(preparedPhotos);
+
+      // Wait for React render, fonts, and embedded images
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      if (document.fonts?.ready) {
+        await document.fonts.ready;
+      }
+
+      const container = pdfContainerRef.current;
+      if (!container) throw new Error('PDF container not mounted');
+
+      const imgs = Array.from(container.querySelectorAll('img'));
+      await Promise.all(
+        imgs.map((img) =>
+          img.complete
+            ? Promise.resolve()
+            : new Promise<void>((res) => {
+                img.onload = () => res();
+                img.onerror = () => res();
+              })
+        )
+      );
+
       const doc = new jsPDF('p', 'mm', 'a4');
-      const pageBottom = 276;
-      let y = 18;
+      const pageWidth = 210;
+      const pageHeight = 297;
+      const marginX = 10;
+      const marginTop = 10;
+      const pageBottom = 282; // leaves 15mm bottom area for footer
+      const contentW = pageWidth - marginX * 2; // 190mm
+      const maxPageContentH = pageBottom - marginTop; // 272mm
+      const blockGapMm = 5;
 
-      const checkPageOverflow = (neededHeight: number) => {
-        if (y + neededHeight > pageBottom) {
-          doc.addPage();
-          y = 18;
-        }
+      const paintPageBackground = () => {
+        doc.setFillColor(253, 251, 249); // #FDFBF9 matching preview background
+        doc.rect(0, 0, pageWidth, pageHeight, 'F');
       };
 
-      const drawWrappedText = (
-        lines: string[],
-        x: number,
-        lineHeight: number,
-        bottomGap = 0
-      ) => {
-        lines.forEach((line) => {
-          checkPageOverflow(lineHeight + 1);
-          doc.text(line, x, y);
-          y += lineHeight;
-        });
-        y += bottomGap;
+      paintPageBackground();
+      let y = marginTop;
+
+      const addNewPage = () => {
+        doc.addPage();
+        paintPageBackground();
+        y = marginTop;
       };
 
-      const drawSectionHeading = (title: string, r = 31, g = 31, b = 31) => {
-        checkPageOverflow(14);
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(11);
-        doc.setTextColor(r, g, b);
-        doc.text(title, 15, y);
-        y += 6;
-      };
+      const containerWidthPx = container.getBoundingClientRect().width || 800;
+      const mmPerPx = contentW / containerWidthPx;
 
-      // Header Banner
-      doc.setFillColor(122, 186, 66); // Brand Green
-      doc.rect(15, y, 180, 10, 'F');
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(9);
-      doc.setTextColor(255, 255, 255);
-      doc.text('WALK NEPAL WALK • OFFICIAL TRIP ITINERARY', 20, y + 6.5);
-      y += 16;
+      const captureAndPlaceBlock = async (el: HTMLElement, isSplitSubblock = false, gapAfter = blockGapMm) => {
+        const rect = el.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return;
 
-      // Category, Hike Tag & Date
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(9);
-      doc.setTextColor(224, 136, 40); // Brand Orange
-      doc.text(
-        `HIKE #${data.hikeNumber || '---'}  •  ${(data.category || 'OVERNIGHT HIKES').toUpperCase()}  •  ${data.hikeDate || 'Date to be announced'}`,
-        15,
-        y
-      );
-      y += 6;
-
-      // Trip Title
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(16);
-      doc.setTextColor(31, 31, 31);
-      const titleLines = doc.splitTextToSize(data.title || 'Untitled Hike Itinerary', 180);
-      drawWrappedText(titleLines, 15, 6.5, 3);
-
-      // Cover & Preview Photos (if loadable via CORS/data URL)
-      const photos = getEventPhotos(data.coverImageUrl);
-      if (photos.length > 0) {
-        const loadedPhotos = await Promise.all(photos.map((p) => loadImageForPdf(p.url)));
-        const coverLoaded = loadedPhotos[0];
-        if (coverLoaded) {
-          const maxImgW = 180;
-          const imgH = Math.min(82, (coverLoaded.height / coverLoaded.width) * maxImgW);
-          checkPageOverflow(imgH + (photos[0].caption ? 8 : 4));
-          doc.addImage(coverLoaded.dataUrl, 'JPEG', 15, y, maxImgW, imgH);
-          y += imgH + 3;
-          if (photos[0].caption) {
-            doc.setFont('helvetica', 'italic');
-            doc.setFontSize(8);
-            doc.setTextColor(100, 95, 90);
-            const capLines = doc.splitTextToSize(photos[0].caption, 180);
-            drawWrappedText(capLines, 15, 4, 2);
-          } else {
-            y += 2;
-          }
-        }
-
-        // Additional preview thumbnails (4 per row)
-        const extraPhotos = photos
-          .slice(1)
-          .map((p, i) => ({ photo: p, loaded: loadedPhotos[i + 1] }))
-          .filter((item) => Boolean(item.loaded));
-        if (extraPhotos.length > 0) {
-          const thumbW = 42;
-          const thumbH = 28;
-          const gap = 4;
-          for (let i = 0; i < extraPhotos.length; i += 4) {
-            const rowItems = extraPhotos.slice(i, i + 4);
-            const hasCaption = rowItems.some((it) => Boolean(it.photo.caption));
-            checkPageOverflow(thumbH + (hasCaption ? 10 : 5));
-            const rowStartY = y;
-            let maxCapH = 0;
-            rowItems.forEach((item, colIdx) => {
-              const xPos = 15 + colIdx * (thumbW + gap);
-              if (item.loaded) {
-                doc.addImage(item.loaded.dataUrl, 'JPEG', xPos, rowStartY, thumbW, thumbH);
-              }
-              if (item.photo.caption) {
-                doc.setFont('helvetica', 'normal');
-                doc.setFontSize(7);
-                doc.setTextColor(90, 85, 81);
-                const cLines = doc.splitTextToSize(item.photo.caption, thumbW).slice(0, 2);
-                doc.text(cLines, xPos, rowStartY + thumbH + 3.5);
-                maxCapH = Math.max(maxCapH, cLines.length * 3.5 + 2);
-              }
-            });
-            y = rowStartY + thumbH + maxCapH + 4;
-          }
-        }
-      }
-
-      // Pricing Tiers & Pricing Notes
-      if ((data.priceTiers && data.priceTiers.length > 0) || data.pricingNotes) {
-        drawSectionHeading('Available Package Pricing');
-
-        if (data.priceTiers && data.priceTiers.length > 0) {
-          data.priceTiers.forEach((tier) => {
-            checkPageOverflow(10);
-            doc.setFillColor(250, 248, 245);
-            doc.rect(15, y, 180, 8, 'F');
-            doc.setDrawColor(239, 234, 228);
-            doc.rect(15, y, 180, 8, 'D');
-
-            doc.setFont('helvetica', 'bold');
-            doc.setFontSize(9);
-            doc.setTextColor(60, 60, 60);
-            doc.text(tier.label || 'Standard Package', 20, y + 5.3);
-
-            doc.setFont('helvetica', 'bold');
-            doc.setTextColor(224, 136, 40);
-            doc.text(`${data.currency} ${Number(tier.price).toLocaleString()} / person`, 135, y + 5.3);
-            y += 9.5;
-          });
-        }
-
-        if (data.pricingNotes) {
-          doc.setFont('helvetica', 'italic');
-          doc.setFontSize(8.5);
-          doc.setTextColor(120, 115, 110);
-          const noteLines = doc.splitTextToSize(`Note: ${data.pricingNotes}`, 180);
-          drawWrappedText(noteLines, 15, 4.2, 2);
-        } else {
-          y += 3;
-        }
-      }
-
-      // Hike Overview & Metrics (Full 2-column dynamic box)
-      drawSectionHeading('Hike Overview & Metrics');
-      const elevationSummary = [data.overview.elevationRange, data.overview.elevationGross]
-        .filter(Boolean)
-        .join(' • ') || '---';
-      const durationSummary = [data.overview.expectedDuration, data.overview.days]
-        .filter(Boolean)
-        .join(' • ') || '---';
-      const meetingPointVal = data.overview.meetingPointLink
-        ? `${data.overview.meetingPoint || '---'} (${data.overview.meetingPointLink})`
-        : (data.overview.meetingPoint || '---');
-      const endingPointVal = data.overview.endingPointLink
-        ? `${data.overview.endingPoint || '---'} (${data.overview.endingPointLink})`
-        : (data.overview.endingPoint || '---');
-
-      const overviewRows: Array<[string, string, string, string]> = [
-        ['Date:', data.hikeDate || 'Date to be announced', 'Meeting Time:', data.overview.meetingTime || '---'],
-        ['Duration:', durationSummary, 'Difficulty:', data.overview.difficulty || '---'],
-        ['Distance:', data.overview.approxDistance || '---', 'Elevation:', elevationSummary],
-        ['Meeting Point:', meetingPointVal, 'Ending Point:', endingPointVal],
-        ['Team Leader:', data.teamLeader || '---', 'Max Capacity:', data.maxCapacity ? `${data.maxCapacity} Trekkers` : '---'],
-      ];
-
-      overviewRows.forEach(([l1, v1, l2, v2]) => {
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(8.5);
-        const v1Lines = doc.splitTextToSize(v1, 57);
-        const v2Lines = doc.splitTextToSize(v2, 57);
-        const rowLines = Math.max(v1Lines.length, v2Lines.length);
-        const rowHeight = Math.max(8, rowLines * 4.2 + 3.5);
-        checkPageOverflow(rowHeight + 1);
-
-        doc.setFillColor(250, 248, 245);
-        doc.rect(15, y, 180, rowHeight, 'F');
-        doc.setDrawColor(239, 234, 228);
-        doc.rect(15, y, 180, rowHeight, 'D');
-
-        doc.setFont('helvetica', 'bold');
-        doc.setTextColor(120, 115, 110);
-        doc.text(l1, 18, y + 5);
-        doc.text(l2, 108, y + 5);
-
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(40, 40, 40);
-        doc.text(v1Lines, 46, y + 5);
-        doc.text(v2Lines, 134, y + 5);
-
-        y += rowHeight;
-      });
-      y += 6;
-
-      // External Resources Quick Links
-      if (data.whatsappLink || data.itineraryLink) {
-        drawSectionHeading('Quick Links & Resources');
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(8.5);
-        if (data.whatsappLink) {
-          const waLines = doc.splitTextToSize(`WhatsApp Group: ${data.whatsappLink}`, 176);
-          doc.setTextColor(18, 140, 126);
-          drawWrappedText(waLines, 15, 4.5, 1.5);
-        }
-        if (data.itineraryLink) {
-          const linkLines = doc.splitTextToSize(`Full Itinerary Link: ${data.itineraryLink}`, 176);
-          doc.setTextColor(29, 78, 216);
-          drawWrappedText(linkLines, 15, 4.5, 1.5);
-        }
-        y += 3;
-      }
-
-      // Cost Includes
-      const pdfTiersWithIncludes = (data.priceTiers || []).filter(
-        (t) => Array.isArray(t.includes) && t.includes.length > 0
-      );
-      if (pdfTiersWithIncludes.length > 0 || (data.costIncludes && data.costIncludes.length > 0)) {
-        drawSectionHeading('Cost Includes (What is Included)', 6, 95, 70);
-        pdfTiersWithIncludes.forEach((tier) => {
-          checkPageOverflow(10);
-          doc.setFont('helvetica', 'bold');
-          doc.setFontSize(9.2);
-          doc.setTextColor(6, 95, 70);
-          doc.text(
-            `${tier.label || 'Package'} (${data.currency} ${Number(tier.price || 0).toLocaleString()})`,
-            15,
-            y
-          );
-          y += 5;
-
-          doc.setFont('helvetica', 'normal');
-          doc.setFontSize(9);
-          doc.setTextColor(50, 50, 50);
-          (tier.includes || []).forEach((inc) => {
-            const splitInc = doc.splitTextToSize(`• ${inc}`, 172);
-            drawWrappedText(splitInc, 18, 4.8, 1);
-          });
-          y += 2;
+        // Collect anchor links before capture so we can overlay clickable PDF links
+        const links = Array.from(el.querySelectorAll('a[href]')).map((a) => {
+          const r = a.getBoundingClientRect();
+          return {
+            href: (a as HTMLAnchorElement).href,
+            relLeft: (r.left - rect.left) / rect.width,
+            relTop: (r.top - rect.top) / rect.height,
+            relW: r.width / rect.width,
+            relH: r.height / rect.height,
+          };
         });
 
-        if (data.costIncludes && data.costIncludes.length > 0) {
-          if (pdfTiersWithIncludes.length > 0) {
-            checkPageOverflow(9);
-            doc.setFont('helvetica', 'bold');
-            doc.setFontSize(9.2);
-            doc.setTextColor(6, 95, 70);
-            doc.text('General Inclusions', 15, y);
-            y += 5;
-          }
-          doc.setFont('helvetica', 'normal');
-          doc.setFontSize(9);
-          doc.setTextColor(50, 50, 50);
-          data.costIncludes.forEach((inc) => {
-            const splitInc = doc.splitTextToSize(`• ${inc}`, 175);
-            drawWrappedText(splitInc, 15, 4.8, 1);
-          });
-        }
-        y += 4;
-      }
+        const hasPhoto = Boolean(el.querySelector('img'));
+        const desiredScale = hasPhoto ? 2 : 3;
+        const maxSafeScale = Math.min(
+          4096 / Math.max(1, rect.width),
+          rect.height > 0 ? Math.sqrt(12_000_000 / (rect.width * rect.height)) : desiredScale
+        );
+        const safeScale = Math.max(1, Math.min(desiredScale, maxSafeScale));
 
-      // Cost Excludes
-      if (data.costExcludes && data.costExcludes.length > 0) {
-        drawSectionHeading('Cost Excludes (What is Excluded)', 159, 18, 57);
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(9);
-        doc.setTextColor(50, 50, 50);
-        data.costExcludes.forEach((exc) => {
-          const splitExc = doc.splitTextToSize(`• ${exc}`, 175);
-          drawWrappedText(splitExc, 15, 4.8, 1);
-        });
-        y += 4;
-      }
-
-      // Optional Add-Ons & Room Customizations
-      if (data.addOns && data.addOns.length > 0) {
-        drawSectionHeading('Optional Add-Ons & Room Customizations');
-        data.addOns.forEach((addon) => {
-          checkPageOverflow(9);
-          doc.setFillColor(250, 248, 245);
-          doc.rect(15, y, 180, 7.5, 'F');
-          doc.setDrawColor(239, 234, 228);
-          doc.rect(15, y, 180, 7.5, 'D');
-
-          doc.setFont('helvetica', 'bold');
-          doc.setFontSize(8.8);
-          doc.setTextColor(31, 31, 31);
-          doc.text(addon.name || 'Add-on', 19, y + 5);
-
-          doc.setTextColor(224, 136, 40);
-          const addonPriceText = `${data.currency} ${Number(addon.price || 0).toLocaleString()}${addon.unit ? ` ${addon.unit}` : ''}`;
-          doc.text(addonPriceText, 130, y + 5);
-          y += 9;
-        });
-        if (data.addOnsNotice) {
-          doc.setFont('helvetica', 'italic');
-          doc.setFontSize(8.2);
-          doc.setTextColor(120, 115, 110);
-          const noticeLines = doc.splitTextToSize(data.addOnsNotice, 180);
-          drawWrappedText(noticeLines, 15, 4.2, 2);
-        } else {
-          y += 3;
-        }
-      }
-
-      // Day-by-day Itinerary
-      if (data.itineraryDays && data.itineraryDays.length > 0) {
-        drawSectionHeading('Itinerary Details & Schedule');
-
-        data.itineraryDays.forEach((day) => {
-          checkPageOverflow(16);
-          doc.setFont('helvetica', 'bold');
-          doc.setFontSize(10);
-          doc.setTextColor(day.type === 'night' ? 67 : 224, day.type === 'night' ? 56 : 136, day.type === 'night' ? 202 : 40);
-          const dayHeaderLines = doc.splitTextToSize(
-            `${day.type === 'night' ? 'NIGHT' : 'DAY'} ${day.dayNumber}: ${day.title || ''}`,
-            180
-          );
-          drawWrappedText(dayHeaderLines, 15, 5, 1.5);
-
-          if (day.items && day.items.length > 0) {
-            day.items.forEach((item) => {
-              if (item.time) {
-                doc.setFont('helvetica', 'bold');
-                doc.setFontSize(8.8);
-                const timeLines = doc.splitTextToSize(item.time, 27);
-                doc.setFont('helvetica', 'normal');
-                const activityLines = doc.splitTextToSize(item.activity || '', 142);
-                const needed = Math.max(timeLines.length, activityLines.length) * 4.6 + 1.5;
-                checkPageOverflow(needed);
-
-                doc.setFont('helvetica', 'bold');
-                doc.setTextColor(122, 186, 66);
-                doc.text(timeLines, 18, y);
-
-                doc.setFont('helvetica', 'normal');
-                doc.setTextColor(50, 50, 50);
-                doc.text(activityLines, 48, y);
-                y += needed;
-              } else {
-                doc.setFont('helvetica', 'normal');
-                doc.setFontSize(8.8);
-                const activityLines = doc.splitTextToSize(`• ${item.activity || ''}`, 172);
-                const needed = activityLines.length * 4.6 + 1.5;
-                checkPageOverflow(needed);
-
-                doc.setTextColor(50, 50, 50);
-                doc.text(activityLines, 18, y);
-                y += needed;
-              }
-            });
-          }
-          y += 3.5;
-        });
-      }
-
-      // Booking Process & Policy Notes
-      const hasSection8 =
-        (data.bookingProcessSteps && data.bookingProcessSteps.length > 0) ||
-        (data.bookingNotes && data.bookingNotes.length > 0) ||
-        Boolean(data.participationGuidelines) ||
-        (data.safetyRules && data.safetyRules.length > 0) ||
-        (data.helpContacts && data.helpContacts.length > 0);
-
-      if (hasSection8) {
-        drawSectionHeading('Booking Process & Policy Notes');
-
-        if (data.bookingProcessSteps && data.bookingProcessSteps.length > 0) {
-          doc.setFont('helvetica', 'normal');
-          doc.setFontSize(9);
-          doc.setTextColor(50, 50, 50);
-          data.bookingProcessSteps.forEach((step, idx) => {
-            const splitStep = doc.splitTextToSize(`${idx + 1}. ${step}`, 175);
-            drawWrappedText(splitStep, 15, 4.8, 1);
-          });
-          y += 2;
-        }
-
-        if (data.bookingNotes && data.bookingNotes.length > 0) {
-          checkPageOverflow(14);
-          doc.setFont('helvetica', 'bold');
-          doc.setFontSize(9);
-          doc.setTextColor(146, 64, 14);
-          doc.text('Important Booking Notes:', 15, y);
-          y += 5;
-
-          doc.setFont('helvetica', 'normal');
-          doc.setFontSize(8.8);
-          doc.setTextColor(120, 53, 15);
-          data.bookingNotes.forEach((note) => {
-            const noteLines = doc.splitTextToSize(`• ${note}`, 175);
-            drawWrappedText(noteLines, 15, 4.6, 1);
-          });
-          y += 2.5;
-        }
-
-        if (data.participationGuidelines) {
-          checkPageOverflow(14);
-          doc.setFont('helvetica', 'bold');
-          doc.setFontSize(9.5);
-          doc.setTextColor(31, 31, 31);
-          doc.text('Participation & Age Guidelines', 15, y);
-          y += 5;
-
-          doc.setFont('helvetica', 'normal');
-          doc.setFontSize(8.8);
-          doc.setTextColor(70, 66, 62);
-          const guideLines = doc.splitTextToSize(data.participationGuidelines, 178);
-          drawWrappedText(guideLines, 15, 4.6, 3);
-        }
-
-        if (data.safetyRules && data.safetyRules.length > 0) {
-          checkPageOverflow(14);
-          doc.setFont('helvetica', 'bold');
-          doc.setFontSize(9.5);
-          doc.setTextColor(31, 31, 31);
-          doc.text('Participation, Safety & Trail Ethics', 15, y);
-          y += 5;
-
-          data.safetyRules.forEach((rule) => {
-            doc.setFont('helvetica', 'bold');
-            doc.setFontSize(8.8);
-            const titleLinesRule = doc.splitTextToSize(`• ${rule.title}`, 176);
-            doc.setFont('helvetica', 'normal');
-            doc.setFontSize(8.5);
-            const descLinesRule = doc.splitTextToSize(rule.description || '', 172);
-            checkPageOverflow(titleLinesRule.length * 4.5 + descLinesRule.length * 4.2 + 3);
-
-            doc.setFont('helvetica', 'bold');
-            doc.setFontSize(8.8);
-            doc.setTextColor(31, 31, 31);
-            drawWrappedText(titleLinesRule, 15, 4.5, 0.5);
-
-            if (rule.description) {
-              doc.setFont('helvetica', 'normal');
-              doc.setFontSize(8.5);
-              doc.setTextColor(90, 85, 81);
-              drawWrappedText(descLinesRule, 19, 4.2, 2);
+        const canvas = await html2canvas(el, {
+          scale: safeScale,
+          useCORS: true,
+          allowTaint: false,
+          backgroundColor: '#FDFBF9',
+          logging: false,
+          onclone: (_clonedDoc, clonedEl) => {
+            if (
+              isSplitSubblock &&
+              !clonedEl.classList.contains('rounded-2xl') &&
+              !clonedEl.classList.contains('rounded-3xl')
+            ) {
+              clonedEl.style.backgroundColor = '#ffffff';
+              clonedEl.style.border = '1px solid #EFEAE4';
+              clonedEl.style.borderRadius = '20px';
             }
-          });
-          y += 2;
-        }
-
-        if (data.helpContacts && data.helpContacts.length > 0) {
-          checkPageOverflow(12);
-          doc.setFillColor(242, 249, 236);
-          doc.rect(15, y, 180, 10, 'F');
-          doc.setDrawColor(194, 224, 168);
-          doc.rect(15, y, 180, 10, 'D');
-          doc.setFont('helvetica', 'bold');
-          doc.setFontSize(8.5);
-          doc.setTextColor(31, 31, 31);
-          doc.text('Need help or custom coordination? Direct WhatsApp assistance:', 19, y + 4.3);
-          doc.setFont('helvetica', 'normal');
-          doc.setTextColor(70, 110, 40);
-          doc.text(data.helpContacts.filter(Boolean).join('  •  '), 19, y + 8.3);
-          y += 14;
-        }
-      }
-
-      // FAQs
-      if (data.faqs && data.faqs.length > 0) {
-        drawSectionHeading('Trek-Specific Frequently Asked Questions (FAQ)');
-
-        data.faqs.forEach((faq, idx) => {
-          doc.setFont('helvetica', 'bold');
-          doc.setFontSize(9);
-          doc.setTextColor(224, 136, 40);
-          const qLines = doc.splitTextToSize(`Q${idx + 1}: ${faq.question}`, 175);
-          drawWrappedText(qLines, 15, 4.6, 1);
-
-          doc.setFont('helvetica', 'normal');
-          doc.setFontSize(8.8);
-          doc.setTextColor(60, 60, 60);
-          const aLines = doc.splitTextToSize(`A: ${faq.answer}`, 175);
-          drawWrappedText(aLines, 15, 4.5, 3);
+          },
         });
+
+        const blockW = rect.width * mmPerPx;
+        const totalHeightMm = rect.height * mmPerPx;
+        const x = marginX + (contentW - blockW) / 2;
+        const imgFormat = hasPhoto ? 'JPEG' : 'PNG';
+        const toImgData = (cvs: HTMLCanvasElement) =>
+          hasPhoto ? cvs.toDataURL('image/jpeg', 0.92) : cvs.toDataURL('image/png');
+
+        if (totalHeightMm <= maxPageContentH) {
+          if (y + totalHeightMm > pageBottom) {
+            addNewPage();
+          }
+          const imgData = toImgData(canvas);
+          doc.addImage(imgData, imgFormat, x, y, blockW, totalHeightMm, undefined, 'FAST');
+
+          links.forEach((lnk) => {
+            if (!lnk.href) return;
+            doc.link(
+              x + lnk.relLeft * blockW,
+              y + lnk.relTop * totalHeightMm,
+              Math.max(1, lnk.relW * blockW),
+              Math.max(1, lnk.relH * totalHeightMm),
+              { url: lnk.href }
+            );
+          });
+
+          y += totalHeightMm + gapAfter;
+        } else {
+          // Rare oversized single block (> 1 full page height): slice cleanly across pages
+          if (y > marginTop + 20) {
+            addNewPage();
+          }
+          const pxPerMm = canvas.height / totalHeightMm;
+          let renderedPx = 0;
+
+          while (renderedPx < canvas.height) {
+            const availMm = pageBottom - y;
+            const slicePx = Math.min(canvas.height - renderedPx, Math.floor(availMm * pxPerMm));
+            if (slicePx <= 0) {
+              addNewPage();
+              continue;
+            }
+            const sliceCanvas = document.createElement('canvas');
+            sliceCanvas.width = canvas.width;
+            sliceCanvas.height = slicePx;
+            const ctx = sliceCanvas.getContext('2d');
+            if (ctx) {
+              ctx.fillStyle = '#FDFBF9';
+              ctx.fillRect(0, 0, sliceCanvas.width, sliceCanvas.height);
+              ctx.drawImage(canvas, 0, renderedPx, canvas.width, slicePx, 0, 0, canvas.width, slicePx);
+              const sliceHeightMm = slicePx / pxPerMm;
+              doc.addImage(
+                toImgData(sliceCanvas),
+                imgFormat,
+                x,
+                y,
+                blockW,
+                sliceHeightMm,
+                undefined,
+                'FAST'
+              );
+              y += sliceHeightMm;
+            }
+            renderedPx += slicePx;
+            if (renderedPx < canvas.height) {
+              addNewPage();
+            }
+          }
+          y += gapAfter;
+        }
+      };
+
+      const cards = Array.from(container.querySelectorAll<HTMLElement>('[data-pdf-card]'));
+
+      for (const card of cards) {
+        const cardRect = card.getBoundingClientRect();
+        const estH = cardRect.height * mmPerPx;
+        const remaining = pageBottom - y;
+        const subblocks = Array.from(card.querySelectorAll<HTMLElement>('[data-pdf-subblock]'));
+
+        if (estH <= remaining) {
+          await captureAndPlaceBlock(card, false, blockGapMm);
+        } else if (subblocks.length > 0) {
+          for (let i = 0; i < subblocks.length; i++) {
+            await captureAndPlaceBlock(
+              subblocks[i],
+              true,
+              i === subblocks.length - 1 ? blockGapMm : 3.5
+            );
+          }
+        } else {
+          await captureAndPlaceBlock(card, false, blockGapMm);
+        }
       }
 
-      // Add footer to every page
+      // Subtle footer on every page
       const totalPages = doc.getNumberOfPages();
       for (let p = 1; p <= totalPages; p++) {
         doc.setPage(p);
+        doc.setDrawColor(239, 234, 228);
+        doc.line(marginX, 285, pageWidth - marginX, 285);
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(8);
-        doc.setTextColor(140, 135, 130);
-        doc.text(`Walk Nepal Walk • Hike #${data.hikeNumber || '---'} Itinerary`, 15, 287);
-        doc.text(`Page ${p} of ${totalPages}`, 180, 287);
+        doc.setTextColor(139, 134, 128);
+        doc.text(`Walk Nepal Walk • Hike #${data.hikeNumber || '---'} Itinerary`, marginX, 290);
+        doc.text(`Page ${p} of ${totalPages}`, pageWidth - marginX, 290, { align: 'right' });
       }
 
-      // Save PDF document
       const safeTitle = (data.title || 'hike_itinerary')
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '_');
       doc.save(`itinerary_hike_${data.hikeNumber || 'draft'}_${safeTitle}.pdf`);
     } catch (err) {
       console.error('PDF Generation Failed:', err);
-      window.print();
+      setPdfNotice({
+        type: 'error',
+        message: 'Could not generate the PDF file. Please try again or check your browser console.',
+      });
+      setTimeout(() => setPdfNotice(null), 6000);
     } finally {
+      setPdfRenderPhotos(null);
       setIsGeneratingPdf(false);
     }
   };
@@ -654,6 +406,25 @@ export const ItineraryPreview: React.FC<ItineraryPreviewProps> = ({
           </div>
         </div>
       </div>
+
+      {pdfNotice && (
+        <div
+          className={`max-w-4xl mx-auto mt-3 px-4 py-2.5 rounded-xl border text-xs font-semibold flex items-center justify-between gap-3 ${
+            pdfNotice.type === 'error'
+              ? 'bg-rose-50 border-rose-200 text-rose-800'
+              : 'bg-amber-50 border-amber-200 text-amber-900'
+          }`}
+        >
+          <span>{pdfNotice.message}</span>
+          <button
+            type="button"
+            onClick={() => setPdfNotice(null)}
+            className="text-xs font-bold opacity-70 hover:opacity-100 cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       <div className="max-w-4xl mx-auto px-4 py-6 space-y-6">
         {/* Section 1 & 2: Hero & Basic Info */}
@@ -1208,6 +979,531 @@ export const ItineraryPreview: React.FC<ItineraryPreviewProps> = ({
         initialIndex={selectedLightboxIndex}
         onClose={() => setSelectedLightboxIndex(null)}
       />
+
+      {/* Off-screen Fixed Desktop-Proportioned PDF Capture Template (matches Preview 1:1) */}
+      {pdfRenderPhotos !== null && (
+        <div
+          ref={pdfContainerRef}
+          aria-hidden="true"
+          style={{ position: 'fixed', left: '-10000px', top: 0, width: '800px', zIndex: -1 }}
+          className="bg-[#FDFBF9] text-[#1F1F1F] space-y-5 pointer-events-none"
+        >
+          {/* PDF Card 1A: Cover Photo */}
+          {pdfRenderPhotos[0] && (
+            <div data-pdf-card className="bg-neutral-900 rounded-3xl border border-[#EFEAE4] shadow-xs overflow-hidden flex items-center justify-center">
+              <img
+                src={pdfRenderPhotos[0].url}
+                alt={data.title}
+                className="w-full h-auto max-h-[420px] object-contain block"
+              />
+            </div>
+          )}
+
+          {/* PDF Card 1B: Photo Grid (capped at 8 photos to keep layout compact) */}
+          {pdfRenderPhotos.length > 1 && (
+            <div data-pdf-card className="bg-white rounded-3xl p-4 border border-[#EFEAE4] shadow-xs">
+              <div className="grid grid-cols-4 gap-3">
+                {pdfRenderPhotos.slice(0, 8).map((photo, idx) => (
+                  <div key={idx} className="bg-[#FAF8F5] p-2 rounded-xl border border-[#E5E1DB] shadow-2xs space-y-1.5">
+                    <div className="relative w-full aspect-4/3 rounded-lg overflow-hidden bg-neutral-900">
+                      <img
+                        src={photo.url}
+                        alt={`Photo ${idx + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                      {idx === 0 && (
+                        <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 bg-[#E08828] text-white text-[9px] font-bold rounded-md uppercase">
+                          Cover
+                        </span>
+                      )}
+                    </div>
+                    {photo.caption && (
+                      <p className="text-[11px] text-[#5A5551] font-medium px-0.5 leading-snug">
+                        {photo.caption}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* PDF Card 1C: Title, Badges & Available Package Pricing */}
+          <div data-pdf-card className="bg-white rounded-3xl p-7 border border-[#EFEAE4] shadow-xs">
+            <div className="flex flex-wrap items-center gap-2 mb-3">
+              <span className="px-3 py-1 rounded-full text-xs font-black tracking-wide uppercase bg-[#E08828]/10 text-[#E08828] border border-[#E08828]/20">
+                Hike #{data.hikeNumber || '---'}
+              </span>
+              <span className="px-3 py-1 rounded-full text-xs font-semibold bg-[#7ABA42]/10 text-[#5B8F2D] border border-[#7ABA42]/20">
+                {data.category}
+              </span>
+              <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-neutral-100 text-[#5A5551]">
+                <Calendar className="w-3 h-3 mr-1 text-[#8B8680]" />
+                {data.hikeDate || 'Date to be announced'}
+              </span>
+            </div>
+
+            <h1 className="text-3xl font-black text-[#1F1F1F] tracking-tight leading-tight mb-4 break-words">
+              {data.title || 'Untitled Hike Itinerary'}
+            </h1>
+
+            <div className="mt-5 pt-5 border-t border-[#F0EBE5]">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#8B8680] block mb-2.5">
+                Available Package Pricing
+              </span>
+              <div className="grid grid-cols-3 gap-3">
+                {data.priceTiers && data.priceTiers.length > 0 ? (
+                  data.priceTiers.map((tier, idx) => (
+                    <div
+                      key={tier.id || idx}
+                      className="p-3.5 rounded-2xl bg-[#FAF8F5] border border-[#EFEAE4] flex flex-col justify-between min-w-0"
+                    >
+                      <span className="text-xs font-semibold text-[#5A5551] break-words">{tier.label}</span>
+                      <div className="mt-2 flex flex-wrap items-baseline gap-1">
+                        <span className="text-xl font-black text-[#1F1F1F]">
+                          {data.currency} {Number(tier.price).toLocaleString()}
+                        </span>
+                        <span className="text-[10px] text-[#8B8680]">/ person</span>
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <div className="p-3 rounded-xl bg-[#FAF8F5] text-xs text-[#8B8680]">
+                    No pricing tiers specified
+                  </div>
+                )}
+              </div>
+
+              {data.pricingNotes && (
+                <p className="mt-3 text-xs text-[#8B8680] italic flex items-start gap-1.5 break-words">
+                  <span className="shrink-0">ℹ️</span>
+                  <span className="min-w-0 break-words">{data.pricingNotes}</span>
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* PDF Card 2: Hike Overview & Metrics */}
+          <div data-pdf-card className="bg-white rounded-3xl p-7 border border-[#EFEAE4] shadow-xs">
+            <h2 className="text-lg font-black text-[#1F1F1F] mb-4 flex items-center gap-2">
+              <Mountain className="w-5 h-5 text-[#7ABA42]" />
+              <span>Hike Overview & Metrics</span>
+            </h2>
+
+            <div className="grid grid-cols-3 gap-3.5">
+              <div className="p-3.5 bg-[#FAF8F5] rounded-2xl border border-[#EFEAE4] min-w-0">
+                <span className="text-[11px] text-[#8B8680] font-semibold flex items-center gap-1">
+                  <Clock className="w-3.5 h-3.5 text-[#E08828] shrink-0" /> Meeting Time
+                </span>
+                <p className="text-sm font-bold text-[#1F1F1F] mt-1 break-words">{data.overview.meetingTime || '---'}</p>
+              </div>
+
+              <div className="p-3.5 bg-[#FAF8F5] rounded-2xl border border-[#EFEAE4] min-w-0">
+                <span className="text-[11px] text-[#8B8680] font-semibold flex items-center gap-1">
+                  <MapPin className="w-3.5 h-3.5 text-[#E08828] shrink-0" /> Meeting Point
+                </span>
+                {data.overview.meetingPointLink ? (
+                  <a
+                    href={data.overview.meetingPointLink}
+                    className="text-sm font-bold text-[#E08828] underline mt-1 flex items-start gap-1 min-w-0"
+                  >
+                    <span className="min-w-0 break-words">{data.overview.meetingPoint || '---'}</span>
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  </a>
+                ) : (
+                  <p className="text-sm font-bold text-[#1F1F1F] mt-1 break-words">{data.overview.meetingPoint || '---'}</p>
+                )}
+              </div>
+
+              <div className="p-3.5 bg-[#FAF8F5] rounded-2xl border border-[#EFEAE4] min-w-0">
+                <span className="text-[11px] text-[#8B8680] font-semibold flex items-center gap-1">
+                  <Clock className="w-3.5 h-3.5 text-[#7ABA42] shrink-0" /> Duration
+                </span>
+                <p className="text-sm font-bold text-[#1F1F1F] mt-1 break-words">{data.overview.expectedDuration || '---'}</p>
+              </div>
+
+              <div className="p-3.5 bg-[#FAF8F5] rounded-2xl border border-[#EFEAE4] min-w-0">
+                <span className="text-[11px] text-[#8B8680] font-semibold flex items-center gap-1">
+                  <Mountain className="w-3.5 h-3.5 text-[#7ABA42] shrink-0" /> Difficulty
+                </span>
+                <div className="mt-1">
+                  <span
+                    className={`inline-block px-2 py-0.5 rounded-md text-xs font-black uppercase tracking-wide border ${
+                      (data.overview.difficulty || '').toLowerCase() === 'easy'
+                        ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                        : (data.overview.difficulty || '').toLowerCase() === 'moderate'
+                        ? 'bg-yellow-100 text-yellow-800 border-yellow-200'
+                        : (data.overview.difficulty || '').toLowerCase() === 'hard' ||
+                          (data.overview.difficulty || '').toLowerCase() === 'difficult'
+                        ? 'bg-orange-100 text-orange-800 border-orange-200'
+                        : (data.overview.difficulty || '').toLowerCase() === 'extreme'
+                        ? 'bg-red-100 text-red-800 border-red-200'
+                        : 'bg-neutral-100 text-neutral-600 border-neutral-200'
+                    }`}
+                  >
+                    {data.overview.difficulty || '---'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="p-3.5 bg-[#FAF8F5] rounded-2xl border border-[#EFEAE4] min-w-0">
+                <span className="text-[11px] text-[#8B8680] font-semibold flex items-center gap-1">
+                  <Layers className="w-3.5 h-3.5 text-[#E08828] shrink-0" /> Distance & Altitudes
+                </span>
+                <p className="text-sm font-bold text-[#1F1F1F] mt-1 break-words">{data.overview.approxDistance || '---'}</p>
+                <p className="text-[11px] text-[#8B8680] mt-0.5 break-words">
+                  {data.overview.elevationRange} • {data.overview.elevationGross}
+                </p>
+              </div>
+
+              <div className="p-3.5 bg-[#FAF8F5] rounded-2xl border border-[#EFEAE4] min-w-0">
+                <span className="text-[11px] text-[#8B8680] font-semibold flex items-center gap-1">
+                  <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0" /> Ending Point
+                </span>
+                {data.overview.endingPointLink ? (
+                  <a
+                    href={data.overview.endingPointLink}
+                    className="text-sm font-bold text-emerald-600 underline mt-1 flex items-start gap-1 min-w-0"
+                  >
+                    <span className="min-w-0 break-words">{data.overview.endingPoint || '---'}</span>
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  </a>
+                ) : (
+                  <p className="text-sm font-bold text-[#1F1F1F] mt-1 break-words">{data.overview.endingPoint || '---'}</p>
+                )}
+              </div>
+
+              <div className="p-3.5 bg-amber-50/40 rounded-2xl border border-amber-100 min-w-0">
+                <span className="text-[11px] text-amber-800 font-semibold flex items-center gap-1">
+                  <ShieldCheck className="w-3.5 h-3.5 text-amber-600 shrink-0" /> Team Leader
+                </span>
+                <p className="text-sm font-bold text-amber-950 mt-1 break-words">{data.teamLeader || '---'}</p>
+              </div>
+
+              <div className="p-3.5 bg-blue-50/40 rounded-2xl border border-blue-100 min-w-0">
+                <span className="text-[11px] text-blue-800 font-semibold flex items-center gap-1">
+                  <Layers className="w-3.5 h-3.5 text-blue-600 shrink-0" /> Max Capacity
+                </span>
+                <p className="text-sm font-bold text-blue-950 mt-1 break-words">
+                  {data.maxCapacity ? `${data.maxCapacity} Trekkers` : '---'}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* PDF Card 3: Quick Links */}
+          {(data.whatsappLink || data.itineraryLink) && (
+            <div data-pdf-card className="grid grid-cols-2 gap-3">
+              {data.whatsappLink && (
+                <a
+                  href={data.whatsappLink}
+                  className="flex items-center justify-center gap-2 p-3.5 bg-[#25D366]/10 text-[#128C7E] border border-[#25D366]/30 rounded-2xl font-bold text-xs shadow-2xs"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>Join WhatsApp Group</span>
+                </a>
+              )}
+              {data.itineraryLink && (
+                <a
+                  href={data.itineraryLink}
+                  className="flex items-center justify-center gap-2 p-3.5 bg-blue-50 text-blue-700 border border-blue-200 rounded-2xl font-bold text-xs shadow-2xs"
+                >
+                  <FileCheck2 className="w-4 h-4" />
+                  <span>View Full Itinerary</span>
+                </a>
+              )}
+            </div>
+          )}
+
+          {/* PDF Card 4: Cost Includes & Cost Excludes */}
+          <div data-pdf-card className="grid grid-cols-2 gap-4">
+            <div className="bg-white rounded-3xl p-6 border border-emerald-100 shadow-xs min-w-0">
+              <h3 className="text-sm font-bold text-emerald-800 uppercase tracking-wider mb-4 flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>Cost Includes</span>
+              </h3>
+              {(() => {
+                const tiersWithIncludes = (data.priceTiers || []).filter(
+                  (t) => Array.isArray(t.includes) && t.includes.length > 0
+                );
+                if (tiersWithIncludes.length === 0) {
+                  return (
+                    <ul className="space-y-2.5">
+                      {data.costIncludes.map((item, idx) => (
+                        <li key={idx} className="flex items-start gap-2.5 text-xs text-[#3D3A37] leading-relaxed">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mt-1.5 shrink-0" />
+                          <span className="min-w-0 break-words">{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  );
+                }
+                return (
+                  <div className="space-y-4">
+                    {tiersWithIncludes.map((tier, tIdx) => (
+                      <div
+                        key={tier.id || tIdx}
+                        className="p-3.5 rounded-2xl bg-emerald-50/50 border border-emerald-100 space-y-2"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-emerald-100">
+                          <span className="text-xs font-black text-emerald-950 min-w-0 break-words">{tier.label}</span>
+                          <span className="text-[11px] font-bold text-emerald-700 shrink-0">
+                            {data.currency} {Number(tier.price || 0).toLocaleString()}
+                          </span>
+                        </div>
+                        <ul className="space-y-1.5">
+                          {(tier.includes || []).map((item, idx) => (
+                            <li key={idx} className="flex items-start gap-2 text-xs text-[#3D3A37] leading-relaxed">
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mt-1.5 shrink-0" />
+                              <span className="min-w-0 break-words">{item}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                    {data.costIncludes && data.costIncludes.length > 0 && (
+                      <div className="space-y-2 pt-1">
+                        <span className="text-[11px] font-bold text-emerald-800 uppercase tracking-wider block">
+                          General Inclusions
+                        </span>
+                        <ul className="space-y-2">
+                          {data.costIncludes.map((item, idx) => (
+                            <li key={idx} className="flex items-start gap-2.5 text-xs text-[#3D3A37] leading-relaxed">
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mt-1.5 shrink-0" />
+                              <span className="min-w-0 break-words">{item}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+            </div>
+
+            <div className="bg-white rounded-3xl p-6 border border-rose-100 shadow-xs min-w-0">
+              <h3 className="text-sm font-bold text-rose-800 uppercase tracking-wider mb-4 flex items-center gap-2">
+                <XCircle className="w-4 h-4 text-rose-500 shrink-0" />
+                <span>Cost Excludes</span>
+              </h3>
+              <ul className="space-y-2.5">
+                {data.costExcludes.map((item, idx) => (
+                  <li key={idx} className="flex items-start gap-2.5 text-xs text-[#3D3A37] leading-relaxed">
+                    <span className="w-1.5 h-1.5 rounded-full bg-rose-400 mt-1.5 shrink-0" />
+                    <span className="min-w-0 break-words">{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+
+          {/* PDF Card 5: Optional Add-Ons */}
+          {data.addOns && data.addOns.length > 0 && (
+            <div data-pdf-card className="bg-white rounded-3xl p-6 border border-[#EFEAE4] shadow-xs">
+              <h3 className="text-sm font-bold text-[#1F1F1F] uppercase tracking-wider mb-3 flex items-center gap-2">
+                <PlusCircle className="w-4 h-4 text-[#E08828] shrink-0" />
+                <span>Optional Add-Ons & Room Customizations</span>
+              </h3>
+              <div className="grid grid-cols-2 gap-3 mb-3">
+                {data.addOns.map((addon, idx) => (
+                  <div
+                    key={addon.id || idx}
+                    className="p-3 bg-[#FAF8F5] rounded-2xl border border-[#EFEAE4] flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 min-w-0"
+                  >
+                    <span className="text-xs font-bold text-[#1F1F1F] min-w-0 break-words">{addon.name}</span>
+                    <span className="text-xs font-black text-[#E08828] min-w-0 break-words">
+                      {data.currency} {Number(addon.price).toLocaleString()}{' '}
+                      <span className="text-[10px] font-normal text-[#8B8680]">{addon.unit}</span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+              {data.addOnsNotice && (
+                <p className="text-[11px] text-[#8B8680] italic break-words">{data.addOnsNotice}</p>
+              )}
+            </div>
+          )}
+
+          {/* PDF Card 6: Itinerary Details & Schedule */}
+          {data.itineraryDays && data.itineraryDays.length > 0 && (
+            <div data-pdf-card className="bg-white rounded-3xl p-4 border border-[#EFEAE4] shadow-xs space-y-2">
+              {data.itineraryDays.map((day, dayIdx) => {
+                const isNight = day.type === 'night';
+                return (
+                  <div key={day.id || dayIdx} data-pdf-subblock className="p-3 space-y-4">
+                    {dayIdx === 0 && (
+                      <h2 className="text-lg font-black text-[#1F1F1F] flex items-center gap-2">
+                        <Calendar className="w-5 h-5 text-[#E08828]" />
+                        <span>Itinerary Details & Schedule</span>
+                      </h2>
+                    )}
+                    <div
+                      className={`border-l-2 pl-6 space-y-3 relative ${
+                        isNight ? 'border-indigo-400/50' : 'border-[#E08828]/40'
+                      }`}
+                    >
+                      <div
+                        className={`absolute -left-[9px] top-0 w-4 h-4 rounded-full text-white flex items-center justify-center text-[9px] font-bold ${
+                          isNight ? 'bg-indigo-700' : 'bg-[#E08828]'
+                        }`}
+                      >
+                        {isNight ? 'N' : day.dayNumber}
+                      </div>
+                      <div>
+                        <h3 className="text-sm font-black text-[#1F1F1F] break-words">
+                          {isNight ? 'Night' : 'Day'} {day.dayNumber}: {day.title}
+                        </h3>
+                      </div>
+
+                      <div className="space-y-2 mt-2">
+                        {day.items.map((item) => (
+                          <div
+                            key={item.id}
+                            className="flex items-start gap-3 p-2.5 rounded-xl bg-[#FAF8F5] text-xs"
+                          >
+                            {item.time && (
+                              <span className="font-bold text-[#E08828] shrink-0 w-24">
+                                {item.time}
+                              </span>
+                            )}
+                            <span className="text-[#3D3A37] leading-relaxed min-w-0 break-words">{item.activity}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* PDF Card 7: Booking Process & Policy Notes */}
+          <div data-pdf-card className="bg-white rounded-3xl p-4 border border-[#EFEAE4] shadow-xs space-y-3">
+            <div data-pdf-subblock className="p-3">
+              <h2 className="text-lg font-black text-[#1F1F1F] mb-4 flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-[#7ABA42] shrink-0" />
+                <span>Booking Process & Policy Notes</span>
+              </h2>
+
+              <ol className="space-y-3">
+                {data.bookingProcessSteps.map((step, idx) => (
+                  <li key={idx} className="flex items-start gap-3 text-xs text-[#3D3A37]">
+                    <span className="w-5 h-5 rounded-full bg-[#7ABA42]/15 text-[#5B8F2D] flex items-center justify-center text-[10px] font-bold shrink-0 mt-0.5">
+                      {idx + 1}
+                    </span>
+                    <span className="leading-relaxed min-w-0 break-words">{step}</span>
+                  </li>
+                ))}
+              </ol>
+
+              {data.bookingNotes && data.bookingNotes.length > 0 && (
+                <div className="mt-4 p-3.5 bg-amber-50/70 border border-amber-200/80 rounded-2xl space-y-1.5">
+                  <span className="text-[11px] font-bold text-amber-900 uppercase tracking-wider block">
+                    Important Booking Notes:
+                  </span>
+                  {data.bookingNotes.map((note, idx) => (
+                    <p key={idx} className="text-xs text-amber-900/90 leading-relaxed break-words">
+                      • {note}
+                    </p>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div data-pdf-subblock className="p-3 space-y-5">
+              {data.participationGuidelines && (
+                <div className="pt-4 border-t border-[#F0EBE5]">
+                  <h3 className="text-sm font-black text-[#1F1F1F] mb-2">
+                    Participation & Age Guidelines
+                  </h3>
+                  <p className="text-xs text-[#5A5551] leading-relaxed break-words">
+                    {data.participationGuidelines}
+                  </p>
+                </div>
+              )}
+
+              {data.safetyRules && data.safetyRules.length > 0 && (
+                <div className="pt-4 border-t border-[#F0EBE5]">
+                  <h3 className="text-sm font-black text-[#1F1F1F] mb-3">
+                    Participation, Safety & Trail Ethics
+                  </h3>
+                  <div className="grid grid-cols-2 gap-3">
+                    {data.safetyRules.map((rule) => (
+                      <div key={rule.id} className="p-3 bg-[#FAF8F5] rounded-xl border border-[#EFEAE4] min-w-0">
+                        <span className="text-xs font-bold text-[#1F1F1F] block mb-0.5 break-words">{rule.title}</span>
+                        <p className="text-[11px] text-[#6A6560] leading-relaxed break-words">{rule.description}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div
+              data-pdf-subblock
+              className="p-4 bg-[#7ABA42]/10 border border-[#7ABA42]/30 rounded-2xl flex items-center justify-between gap-3"
+            >
+              <div className="min-w-0">
+                <span className="text-xs font-bold text-[#1F1F1F] flex items-center gap-1.5">
+                  <MessageCircle className="w-4 h-4 text-[#5B8F2D] shrink-0" />
+                  <span>Need help or custom coordination?</span>
+                </span>
+                <p className="text-[11px] text-[#5A5551] mt-0.5 break-words">
+                  Direct WhatsApp assistance: {data.helpContacts.join('  •  ')}
+                </p>
+              </div>
+              <a
+                href={`https://wa.me/9779803568612?text=${encodeURIComponent(
+                  `Hi Walk Nepal Walk, I have a question regarding Hike #${data.hikeNumber} (${data.title})`
+                )}`}
+                className="px-3.5 py-1.5 bg-[#7ABA42] text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shrink-0 shadow-2xs"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>WhatsApp Support</span>
+              </a>
+            </div>
+          </div>
+
+          {/* PDF Card 8: Trek-Specific FAQs */}
+          {data.faqs && data.faqs.length > 0 && (
+            <div data-pdf-card className="bg-white rounded-3xl p-4 border border-[#EFEAE4] shadow-xs space-y-1">
+              {data.faqs.map((faq, idx) => (
+                <div key={faq.id || idx} data-pdf-subblock className="p-3 space-y-3">
+                  {idx === 0 && (
+                    <div className="space-y-2 pb-1">
+                      <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#F0EBE5]">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <HelpCircle className="w-5 h-5 text-[#E08828] shrink-0" />
+                          <h2 className="text-lg font-black text-[#1F1F1F] break-words">
+                            Trek-Specific Frequently Asked Questions (FAQ)
+                          </h2>
+                        </div>
+                        <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
+                          Shared via FAQ Link Only
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#5A5551] leading-relaxed break-words">
+                        These questions and answers are specifically prepared for {data.title || `Hike #${data.hikeNumber}`}. Public users only see this section when accessing through the dedicated coordinator FAQ link.
+                      </p>
+                    </div>
+                  )}
+                  <div className="p-4 bg-[#FAF8F5] rounded-2xl border border-[#EFEAE4] space-y-1.5">
+                    <div className="text-xs font-bold text-[#1F1F1F] flex items-start gap-2.5">
+                      <span className="w-5 h-5 rounded-full bg-[#E08828]/15 text-[#C86B1A] flex items-center justify-center text-[10px] font-black shrink-0 mt-0.5">
+                        Q
+                      </span>
+                      <span className="leading-snug min-w-0 break-words">{faq.question}</span>
+                    </div>
+                    <div className="text-xs text-[#5A5551] leading-relaxed pl-7 whitespace-pre-line font-medium break-words">
+                      {faq.answer}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

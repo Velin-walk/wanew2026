@@ -259,9 +259,67 @@ export const HomeGalleryReviewsSection: React.FC<HomeGalleryReviewsSectionProps>
     }
   };
 
+  const loadLiveFeedbacks = async (isMountedCheck: () => boolean) => {
+    try {
+      const res = await apiFetch('/feedback');
+      if (!res.ok) return;
+      const json = await res.json();
+      const remoteList = Array.isArray(json) ? json : json?.data;
+      if (!Array.isArray(remoteList) || remoteList.length === 0) return;
+
+      let existing: any[] = [];
+      try {
+        const raw = localStorage.getItem('wnw_user_feedbacks');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) existing = parsed;
+        }
+      } catch {}
+
+      const merged = [...existing];
+      let changed = false;
+      for (const item of remoteList) {
+        if (!item) continue;
+        const itemId = item.id !== undefined && item.id !== null ? String(item.id).replace(/^(live-)+/, '') : '';
+        const itemName = String(item.full_name || item.name || '').trim().toLowerCase();
+        const itemDate = String(item.submitted_at || '').slice(0, 10);
+        const itemOverall = String(item.overall_feedback || item.overallFeedback || '').trim().toLowerCase();
+        const itemTeam = String(item.team_feedback || item.teamFeedback || '').trim().toLowerCase();
+
+        const exists = merged.some((m) => {
+          if (!m) return false;
+          const mId = m.id !== undefined && m.id !== null ? String(m.id).replace(/^(live-)+/, '') : '';
+          if (itemId && mId && itemId === mId) return true;
+          const mName = String(m.full_name || m.name || '').trim().toLowerCase();
+          const mDate = String(m.submitted_at || '').slice(0, 10);
+          const mOverall = String(m.overall_feedback || m.overallFeedback || '').trim().toLowerCase();
+          const mTeam = String(m.team_feedback || m.teamFeedback || '').trim().toLowerCase();
+          return mName === itemName && mDate === itemDate && mOverall === itemOverall && mTeam === itemTeam;
+        });
+
+        if (!exists) {
+          merged.push(item);
+          changed = true;
+        }
+      }
+
+      if (changed) {
+        try {
+          localStorage.setItem('wnw_user_feedbacks', JSON.stringify(merged));
+        } catch {}
+        if (isMountedCheck()) {
+          setRefreshTrigger((prev) => prev + 1);
+        }
+      }
+    } catch {
+      // Fallback gracefully to localStorage + historic reviews
+    }
+  };
+
   useEffect(() => {
     let isMounted = true;
     loadActualGalleryPhotos();
+    loadLiveFeedbacks(() => isMounted);
 
     const handleUpdate = () => {
       if (isMounted) {
@@ -513,7 +571,12 @@ export const HomeGalleryReviewsSection: React.FC<HomeGalleryReviewsSectionProps>
                       </div>
 
                       {/* Trek & Date */}
-                      <div className="flex items-center gap-1.5 text-[10px]">
+                      <div className="flex items-center gap-1.5 text-[10px] min-w-0">
+                        {rev.hike_number && rev.hike_number !== 'TBD' && rev.hike_number !== 'GUIDE' && (
+                          <span className="font-bold text-[#E08828] bg-amber-50 px-1.5 py-0.2 rounded border border-amber-100 shrink-0">
+                            #{rev.hike_number}
+                          </span>
+                        )}
                         {rev.trek_name && (
                           <span className="font-semibold text-[#E08828] bg-orange-50 px-1.5 py-0.2 rounded border border-orange-100 truncate max-w-[200px]">
                             {rev.trek_name}

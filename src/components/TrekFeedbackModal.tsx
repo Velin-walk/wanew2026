@@ -43,7 +43,7 @@ export const TrekFeedbackModal: React.FC<TrekFeedbackModalProps> = ({
   const activeTrek =
     hikeOptions.find((t) => hikeKey(t) === selectedKey) || trek || null;
 
-  const trekName = activeTrek?.name || booking?.trek_name || 'Himalayan Hike';
+  const trekName = activeTrek?.name || booking?.trek_name || '';
   const trekLeader = activeTrek?.leader || 'Trail Coordinator';
   const resolveInitialName = () => {
     const raw = currentUser?.name || booking?.full_name || '';
@@ -157,6 +157,11 @@ export const TrekFeedbackModal: React.FC<TrekFeedbackModalProps> = ({
 
     if (!trimmedEmail || !trimmedEmail.includes('@')) {
       setErrorMessage('Please enter a valid email address to submit a review.');
+      return;
+    }
+
+    if (!isGuideReview && !activeTrek && (hikeOptions.length > 0 || !booking?.trek_name?.trim())) {
+      setErrorMessage('Please select which hike you are reviewing.');
       return;
     }
 
@@ -340,7 +345,7 @@ export const TrekFeedbackModal: React.FC<TrekFeedbackModalProps> = ({
           </div>
 
           <h3 className="text-lg sm:text-xl font-bold text-white leading-snug">
-            {trekName}
+            {trekName || 'Select a Hike'}
           </h3>
           <p className="text-xs text-neutral-300 mt-1 flex items-center gap-1.5">
             <span>Trail Coordinator:</span>
@@ -494,7 +499,11 @@ export const TrekFeedbackModal: React.FC<TrekFeedbackModalProps> = ({
                   <select
                     id="feedback-hike-select"
                     value={selectedKey || hikeKey(trek)}
-                    onChange={(e) => setSelectedKey(e.target.value)}
+                    onChange={(e) => {
+                      setSelectedKey(e.target.value);
+                      if (errorMessage) setErrorMessage(null);
+                    }}
+                    required
                     className="w-full text-xs p-2.5 bg-white border border-neutral-200 rounded-lg focus:outline-hidden focus:border-[#7ABA42] focus:ring-1 focus:ring-[#7ABA42] cursor-pointer"
                   >
                     {!trek && !selectedKey && (
