@@ -185,22 +185,29 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
         {/* Desktop Navigation Center */}
         <nav
           aria-label="Desktop Navigation"
-          className={`${currentTab === 'admin' ? 'flex' : 'hidden md:flex'} items-center gap-0.5 lg:gap-1 bg-[#F9F7F5] border border-[#EFEAE4] p-1 rounded-2xl justify-self-center`}
+          className={`${currentTab === 'admin' ? 'flex' : 'hidden md:flex'} items-center gap-0.5 lg:gap-1 bg-orange-50/90 border border-orange-200/80 p-1 rounded-2xl justify-self-center shadow-[inset_0_1px_2px_rgba(234,88,12,0.06)]`}
         >
           <button
             type="button"
             id="nav-tab-treks"
             onClick={() => handleTabClick('treks')}
-            className={`flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs font-semibold transition-all relative whitespace-nowrap cursor-pointer ${
+            className={`flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs transition-all relative whitespace-nowrap cursor-pointer ${
               currentTab === 'treks' && !activeInfoPage
-                ? 'bg-white text-[#E08828] shadow-xs font-bold'
-                : 'text-[#5A5551] hover:text-[#1F1F1F]'
+                ? 'bg-gradient-to-r from-[#FF6600] to-orange-600 text-white shadow-[0_3px_10px_rgba(255,102,0,0.32)] font-bold'
+                : 'text-[#4B4642] hover:text-orange-700 hover:bg-white/80 font-semibold'
             }`}
           >
             <Home className="w-4 h-4 shrink-0" />
             <span>Home</span>
             {notifications?.treks?.hasUnread && (
-              <span className="w-2 h-2 rounded-full bg-[#E08828] animate-pulse ring-2 ring-white shrink-0 ml-0.5" title="New trek event update" />
+              <span
+                className={`w-2 h-2 rounded-full animate-pulse ring-2 shrink-0 ml-0.5 ${
+                  currentTab === 'treks' && !activeInfoPage
+                    ? 'bg-white ring-orange-500'
+                    : 'bg-[#FF6600] ring-white'
+                }`}
+                title="New trek event update"
+              />
             )}
           </button>
 
@@ -208,20 +215,34 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
             type="button"
             id="nav-tab-bookings"
             onClick={() => handleTabClick('bookings')}
-            className={`flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs font-semibold transition-all relative whitespace-nowrap cursor-pointer ${
+            className={`flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs transition-all relative whitespace-nowrap cursor-pointer ${
               currentTab === 'bookings' && !activeInfoPage
-                ? 'bg-white text-[#7ABA42] shadow-xs font-bold'
-                : 'text-[#5A5551] hover:text-[#1F1F1F]'
+                ? 'bg-gradient-to-r from-[#FF6600] to-orange-600 text-white shadow-[0_3px_10px_rgba(255,102,0,0.32)] font-bold'
+                : 'text-[#4B4642] hover:text-orange-700 hover:bg-white/80 font-semibold'
             }`}
           >
             <BookmarkCheck className="w-4 h-4 shrink-0" />
             <span>My Bookings</span>
             {notifications?.bookings?.hasUnread ? (
-              <span className="px-1.5 py-0.2 bg-[#E08828] text-white text-[10px] font-extrabold rounded-full animate-pulse shadow-xs" title="New booking update">
+              <span
+                className={`px-1.5 py-0.2 text-[10px] font-extrabold rounded-full animate-pulse shadow-xs ${
+                  currentTab === 'bookings' && !activeInfoPage
+                    ? 'bg-white text-orange-600'
+                    : 'bg-[#FF6600] text-white'
+                }`}
+                title="New booking update"
+              >
                 {notifications.bookings.count > 0 ? notifications.bookings.count : 1}
               </span>
             ) : bookingCount > 0 ? (
-              <span className="px-1.5 py-0.2 bg-[#F3EFEA] text-[#78716C] text-[10px] font-semibold rounded-full" title={`${bookingCount} active booking${bookingCount > 1 ? 's' : ''}`}>
+              <span
+                className={`px-1.5 py-0.2 text-[10px] font-bold rounded-full ${
+                  currentTab === 'bookings' && !activeInfoPage
+                    ? 'bg-white/25 text-white'
+                    : 'bg-orange-100 text-orange-700'
+                }`}
+                title={`${bookingCount} active booking${bookingCount > 1 ? 's' : ''}`}
+              >
                 {bookingCount}
               </span>
             ) : null}
@@ -231,16 +252,23 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
             type="button"
             id="nav-tab-leaderboard"
             onClick={() => handleTabClick('leaderboard')}
-            className={`flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs font-semibold transition-all relative whitespace-nowrap cursor-pointer ${
+            className={`flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs transition-all relative whitespace-nowrap cursor-pointer ${
               currentTab === 'leaderboard' && !activeInfoPage
-                ? 'bg-white text-amber-600 shadow-xs font-bold'
-                : 'text-[#5A5551] hover:text-[#1F1F1F]'
+                ? 'bg-gradient-to-r from-[#FF6600] to-orange-600 text-white shadow-[0_3px_10px_rgba(255,102,0,0.32)] font-bold'
+                : 'text-[#4B4642] hover:text-orange-700 hover:bg-white/80 font-semibold'
             }`}
           >
-            <Trophy className={`w-4 h-4 shrink-0 ${currentTab === 'leaderboard' && !activeInfoPage ? 'text-amber-500 fill-amber-100' : 'text-[#8B8680]'}`} />
+            <Trophy className={`w-4 h-4 shrink-0 ${currentTab === 'leaderboard' && !activeInfoPage ? 'text-white fill-white/25' : 'text-amber-500'}`} />
             <span>Leaderboard</span>
             {notifications?.leaderboard?.hasUnread && (
-              <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse ring-2 ring-white shrink-0 ml-0.5" title="Leaderboard rankings update" />
+              <span
+                className={`w-2 h-2 rounded-full animate-pulse ring-2 shrink-0 ml-0.5 ${
+                  currentTab === 'leaderboard' && !activeInfoPage
+                    ? 'bg-white ring-orange-500'
+                    : 'bg-[#FF6600] ring-white'
+                }`}
+                title="Leaderboard rankings update"
+              />
             )}
           </button>
 
@@ -248,17 +276,17 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
             type="button"
             id="nav-tab-mapminers"
             onClick={() => handleTabClick('mapminers', notifications?.mapminers?.targetId)}
-            className={`flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs font-semibold transition-all relative whitespace-nowrap cursor-pointer ${
+            className={`flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs transition-all relative whitespace-nowrap cursor-pointer ${
               currentTab === 'mapminers' && !activeInfoPage
-                ? 'bg-white text-[#7ABA42] shadow-xs font-bold'
-                : 'text-[#5A5551] hover:text-[#1F1F1F]'
+                ? 'bg-gradient-to-r from-[#FF6600] to-orange-600 text-white shadow-[0_3px_10px_rgba(255,102,0,0.32)] font-bold'
+                : 'text-[#4B4642] hover:text-orange-700 hover:bg-white/80 font-semibold'
             }`}
           >
-            <div className="w-4 h-4 flex items-center justify-center shrink-0 overflow-hidden">
+            <div className="w-4 h-4 flex items-center justify-center shrink-0 overflow-hidden rounded-sm bg-white p-[1px]">
               <img
                 src="/mapminers-logo.png"
                 alt="MapMiners"
-                className="w-full h-full object-cover rounded-sm"
+                className="w-full h-full object-cover rounded-xs"
                 onError={(e) => {
                   e.currentTarget.style.display = 'none';
                   const sibling = e.currentTarget.nextElementSibling;
@@ -269,7 +297,14 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
             </div>
             <span>MapMiners</span>
             {notifications?.mapminers?.hasUnread && (
-              <span className="w-2 h-2 rounded-full bg-[#7ABA42] animate-pulse ring-2 ring-white shrink-0 ml-0.5" title="New map contribution" />
+              <span
+                className={`w-2 h-2 rounded-full animate-pulse ring-2 shrink-0 ml-0.5 ${
+                  currentTab === 'mapminers' && !activeInfoPage
+                    ? 'bg-white ring-orange-500'
+                    : 'bg-[#7ABA42] ring-white'
+                }`}
+                title="New map contribution"
+              />
             )}
           </button>
 
@@ -277,16 +312,23 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
             type="button"
             id="nav-tab-gallery"
             onClick={() => handleTabClick('gallery', notifications?.gallery?.targetId)}
-            className={`flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs font-semibold transition-all relative whitespace-nowrap cursor-pointer ${
+            className={`flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs transition-all relative whitespace-nowrap cursor-pointer ${
               currentTab === 'gallery' && !activeInfoPage
-                ? 'bg-white text-[#7ABA42] shadow-xs font-bold'
-                : 'text-[#5A5551] hover:text-[#1F1F1F]'
+                ? 'bg-gradient-to-r from-[#FF6600] to-orange-600 text-white shadow-[0_3px_10px_rgba(255,102,0,0.32)] font-bold'
+                : 'text-[#4B4642] hover:text-orange-700 hover:bg-white/80 font-semibold'
             }`}
           >
-            <Camera className="w-4 h-4 text-[#7ABA42] shrink-0" />
+            <Camera className={`w-4 h-4 shrink-0 ${currentTab === 'gallery' && !activeInfoPage ? 'text-white' : 'text-[#7ABA42]'}`} />
             <span>Gallery</span>
             {notifications?.gallery?.hasUnread && (
-              <span className="w-2 h-2 rounded-full bg-[#7ABA42] animate-pulse ring-2 ring-white shrink-0 ml-0.5" title="New photos uploaded" />
+              <span
+                className={`w-2 h-2 rounded-full animate-pulse ring-2 shrink-0 ml-0.5 ${
+                  currentTab === 'gallery' && !activeInfoPage
+                    ? 'bg-white ring-orange-500'
+                    : 'bg-[#7ABA42] ring-white'
+                }`}
+                title="New photos uploaded"
+              />
             )}
           </button>
 
@@ -295,13 +337,13 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
               type="button"
               id="nav-tab-admin"
               onClick={() => handleTabClick('admin')}
-              className={`flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
+              className={`flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs transition-all whitespace-nowrap cursor-pointer ${
                 currentTab === 'admin' && !activeInfoPage
-                  ? 'bg-white text-[#E08828] shadow-xs font-bold'
-                  : 'text-[#5A5551] hover:text-[#1F1F1F]'
+                  ? 'bg-gradient-to-r from-[#FF6600] to-orange-600 text-white shadow-[0_3px_10px_rgba(255,102,0,0.32)] font-bold'
+                  : 'text-[#4B4642] hover:text-orange-700 hover:bg-white/80 font-semibold'
               }`}
             >
-              <ShieldCheck className="w-4 h-4 text-[#E08828] shrink-0" />
+              <ShieldCheck className={`w-4 h-4 shrink-0 ${currentTab === 'admin' && !activeInfoPage ? 'text-white' : 'text-[#FF6600]'}`} />
               <span>Admin Panel</span>
             </button>
           )}
@@ -310,13 +352,13 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
             type="button"
             id="nav-tab-reviews"
             onClick={() => handleSubPageClick('reviews')}
-            className={`flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
+            className={`flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs transition-all whitespace-nowrap cursor-pointer ${
               activeInfoPage === 'reviews'
-                ? 'bg-white text-amber-600 shadow-xs font-bold'
-                : 'text-[#5A5551] hover:text-[#1F1F1F]'
+                ? 'bg-gradient-to-r from-[#FF6600] to-orange-600 text-white shadow-[0_3px_10px_rgba(255,102,0,0.32)] font-bold'
+                : 'text-[#4B4642] hover:text-orange-700 hover:bg-white/80 font-semibold'
             }`}
           >
-            <Star className="w-4 h-4 text-amber-500 fill-amber-500 shrink-0" />
+            <Star className={`w-4 h-4 shrink-0 ${activeInfoPage === 'reviews' ? 'text-white fill-white/30' : 'text-amber-500 fill-amber-500'}`} />
             <span>Reviews</span>
           </button>
 
@@ -324,13 +366,13 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
             type="button"
             id="nav-tab-trektips"
             onClick={() => handleSubPageClick('trek_tips')}
-            className={`flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
+            className={`flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs transition-all whitespace-nowrap cursor-pointer ${
               activeInfoPage === 'trek_tips'
-                ? 'bg-white text-[#7ABA42] shadow-xs font-bold'
-                : 'text-[#5A5551] hover:text-[#1F1F1F]'
+                ? 'bg-gradient-to-r from-[#FF6600] to-orange-600 text-white shadow-[0_3px_10px_rgba(255,102,0,0.32)] font-bold'
+                : 'text-[#4B4642] hover:text-orange-700 hover:bg-white/80 font-semibold'
             }`}
           >
-            <Compass className="w-4 h-4 text-[#7ABA42] shrink-0" />
+            <Compass className={`w-4 h-4 shrink-0 ${activeInfoPage === 'trek_tips' ? 'text-white' : 'text-[#7ABA42]'}`} />
             <span>Trek Tips</span>
           </button>
 
@@ -339,7 +381,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
               type="button"
               id="nav-tab-resources"
               onClick={() => setDropdownOpen(!dropdownOpen)}
-              className={`flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs font-semibold transition-all active:scale-95 whitespace-nowrap cursor-pointer group ${
+              className={`flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-xs transition-all active:scale-95 whitespace-nowrap cursor-pointer group ${
                 dropdownOpen ||
                 activeInfoPage === 'payment' ||
                 activeInfoPage === 'safety_policy' ||
@@ -348,14 +390,53 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                 activeInfoPage === 'notices' ||
                 activeInfoPage === 'trek_leaders' ||
                 (activeInfoPage as any) === 'settings'
-                  ? 'bg-white text-[#E08828] shadow-xs font-bold'
-                  : 'text-[#5A5551] hover:text-[#1F1F1F]'
+                  ? 'bg-gradient-to-r from-[#FF6600] to-orange-600 text-white shadow-[0_3px_10px_rgba(255,102,0,0.32)] font-bold'
+                  : 'text-[#4B4642] hover:text-orange-700 hover:bg-white/80 font-semibold'
               }`}
             >
               <div className="flex flex-col items-center justify-center gap-0.5 w-3.5 h-3.5 shrink-0">
-                <span className={`w-3.5 h-[2px] rounded-full transition-colors ${dropdownOpen ? 'bg-[#E08828]' : 'bg-[#1F1F1F] group-hover:bg-[#E08828]'}`} />
-                <span className="w-3.5 h-[2px] rounded-full bg-[#7ABA42]" />
-                <span className={`w-3.5 h-[2px] rounded-full transition-colors ${dropdownOpen ? 'bg-[#E08828]' : 'bg-[#1F1F1F] group-hover:bg-[#E08828]'}`} />
+                <span
+                  className={`w-3.5 h-[2px] rounded-full transition-colors ${
+                    dropdownOpen ||
+                    activeInfoPage === 'payment' ||
+                    activeInfoPage === 'safety_policy' ||
+                    activeInfoPage === 'request_private_trek' ||
+                    activeInfoPage === 'contact' ||
+                    activeInfoPage === 'notices' ||
+                    activeInfoPage === 'trek_leaders' ||
+                    (activeInfoPage as any) === 'settings'
+                      ? 'bg-white'
+                      : 'bg-[#4B4642] group-hover:bg-orange-700'
+                  }`}
+                />
+                <span
+                  className={`w-3.5 h-[2px] rounded-full transition-colors ${
+                    dropdownOpen ||
+                    activeInfoPage === 'payment' ||
+                    activeInfoPage === 'safety_policy' ||
+                    activeInfoPage === 'request_private_trek' ||
+                    activeInfoPage === 'contact' ||
+                    activeInfoPage === 'notices' ||
+                    activeInfoPage === 'trek_leaders' ||
+                    (activeInfoPage as any) === 'settings'
+                      ? 'bg-orange-200'
+                      : 'bg-[#FF6600]'
+                  }`}
+                />
+                <span
+                  className={`w-3.5 h-[2px] rounded-full transition-colors ${
+                    dropdownOpen ||
+                    activeInfoPage === 'payment' ||
+                    activeInfoPage === 'safety_policy' ||
+                    activeInfoPage === 'request_private_trek' ||
+                    activeInfoPage === 'contact' ||
+                    activeInfoPage === 'notices' ||
+                    activeInfoPage === 'trek_leaders' ||
+                    (activeInfoPage as any) === 'settings'
+                      ? 'bg-white'
+                      : 'bg-[#4B4642] group-hover:bg-orange-700'
+                  }`}
+                />
               </div>
               <span>Resources</span>
             </button>

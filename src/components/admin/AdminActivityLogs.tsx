@@ -67,6 +67,22 @@ export function AdminActivityLogs() {
   const [showRawJsonId, setShowRawJsonId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const parseLogTime = (dateStr?: string): number => {
+    if (!dateStr || typeof dateStr !== 'string') return 0;
+    const trimmed = dateStr.trim();
+    if (!trimmed) return 0;
+    // SQLite CURRENT_TIMESTAMP produces UTC ("YYYY-MM-DD HH:MM:SS") without 'Z'.
+    // Normalize space to 'T' and append 'Z' when no timezone offset is present so
+    // D1 rows and ISO UTC timestamps are compared on the exact same UTC timeline.
+    const withT = trimmed.includes(' ') && !trimmed.includes('T')
+      ? trimmed.replace(' ', 'T')
+      : trimmed;
+    const hasTz = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(withT);
+    const normalized = hasTz ? withT : `${withT}Z`;
+    const ms = new Date(normalized).getTime();
+    return Number.isNaN(ms) ? 0 : ms;
+  };
+
   const fetchLogs = async () => {
     setLoading(true);
     setError(null);
@@ -86,31 +102,51 @@ export function AdminActivityLogs() {
       const data = await res.json();
       if (data.success) {
         const rawLogs: ActivityLog[] = data.data || [];
-        const localLogs: ActivityLog[] = getLocalAuditLogs();
 
-        // Apply filters to local logs
-        const filteredLocal = localLogs.filter((item) => {
-          if (selectedAction && item.action_type !== selectedAction) return false;
-          if (searchEmail.trim() && !item.admin_email?.toLowerCase().includes(searchEmail.trim().toLowerCase())) return false;
-          return true;
-        });
+        let mergedLogs: ActivityLog[] = [...rawLogs];
 
-        // Combine and deduplicate
-        const combined = [...filteredLocal, ...rawLogs];
-        const seen = new Set<string>();
-        const uniqueLogs: ActivityLog[] = [];
+        // Only merge local buffer logs onto the first (most recent) page
+        if (offset === 0) {
+          const localLogs: ActivityLog[] = getLocalAuditLogs();
+          const filteredLocal = localLogs.filter((item) => {
+            if (selectedAction && item.action_type !== selectedAction) return false;
+            if (searchEmail.trim() && !item.admin_email?.toLowerCase().includes(searchEmail.trim().toLowerCase())) return false;
+            return true;
+          });
 
-        for (const log of combined) {
-          const key = `${log.action_type || ''}_${log.description || ''}_${(log.created_at || '').slice(0, 16)}`;
-          if (!seen.has(key)) {
-            seen.add(key);
-            uniqueLogs.push(log);
+          const rawTimes = rawLogs.map((r) => parseLogTime(r.created_at)).filter((t) => t > 0);
+          const oldestRawTime = rawTimes.length > 0 ? Math.min(...rawTimes) : 0;
+          const recentFallbackCutoff = Date.now() - 10 * 60 * 1000;
+
+          for (const localItem of filteredLocal) {
+            const localTime = parseLogTime(localItem.created_at);
+            // Skip older local buffer entries that belong to later D1 pages
+            if (oldestRawTime > 0 && localTime > 0 && localTime < oldestRawTime && localTime < recentFallbackCutoff) {
+              continue;
+            }
+            // Prefer the persisted D1 record if a matching action+description exists nearby in time
+            const alreadyInD1 = rawLogs.some(
+              (raw) =>
+                raw.action_type === localItem.action_type &&
+                raw.description === localItem.description &&
+                Math.abs(parseLogTime(raw.created_at) - localTime) < 120000
+            );
+            const alreadyAddedLocal = mergedLogs.some(
+              (existing) =>
+                existing.id === localItem.id ||
+                (existing.action_type === localItem.action_type &&
+                  existing.description === localItem.description &&
+                  Math.abs(parseLogTime(existing.created_at) - localTime) < 5000)
+            );
+            if (!alreadyInD1 && !alreadyAddedLocal) {
+              mergedLogs.push(localItem);
+            }
           }
         }
 
-        const sortedLogs = uniqueLogs.sort((a, b) => {
-          const timeA = new Date(a.created_at ? a.created_at.replace(' ', 'T') : 0).getTime();
-          const timeB = new Date(b.created_at ? b.created_at.replace(' ', 'T') : 0).getTime();
+        const sortedLogs = mergedLogs.sort((a, b) => {
+          const timeA = parseLogTime(a.created_at);
+          const timeB = parseLogTime(b.created_at);
           if (timeB !== timeA) return timeB - timeA;
           return (Number(b.id) || 0) - (Number(a.id) || 0);
         });
@@ -134,20 +170,38 @@ export function AdminActivityLogs() {
 
   useEffect(() => {
     const handleLogRecorded = (e: any) => {
-      if (e?.detail) {
-        setLogs((prev) => {
-          const exists = prev.some(
-            (l) => l.id === e.detail.id || (l.action_type === e.detail.action_type && l.description === e.detail.description)
-          );
-          if (exists) return prev;
-          return [e.detail, ...prev];
-        });
-        setTotal((prev) => prev + 1);
+      if (!e?.detail) return;
+      if (offset !== 0) return;
+      if (selectedAction && e.detail.action_type !== selectedAction) return;
+      if (
+        searchEmail.trim() &&
+        !e.detail.admin_email?.toLowerCase().includes(searchEmail.trim().toLowerCase())
+      ) {
+        return;
       }
+
+      setLogs((prev) => {
+        const newTime = parseLogTime(e.detail.created_at);
+        const exists = prev.some(
+          (l) =>
+            l.id === e.detail.id ||
+            (l.action_type === e.detail.action_type &&
+              l.description === e.detail.description &&
+              Math.abs(parseLogTime(l.created_at) - newTime) < 5000)
+        );
+        if (exists) return prev;
+        return [e.detail, ...prev].sort((a, b) => {
+          const timeA = parseLogTime(a.created_at);
+          const timeB = parseLogTime(b.created_at);
+          if (timeB !== timeA) return timeB - timeA;
+          return (Number(b.id) || 0) - (Number(a.id) || 0);
+        });
+      });
+      setTotal((prev) => prev + 1);
     };
     window.addEventListener('wnw-admin-log-recorded', handleLogRecorded);
     return () => window.removeEventListener('wnw-admin-log-recorded', handleLogRecorded);
-  }, []);
+  }, [offset, selectedAction, searchEmail]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -228,11 +282,9 @@ export function AdminActivityLogs() {
   const formatLogDate = (dateStr: string) => {
     if (!dateStr || typeof dateStr !== 'string') return '';
     try {
-      const normalizedStr = dateStr.includes('Z') || dateStr.includes('+')
-        ? dateStr
-        : dateStr.replace(' ', 'T') + 'Z';
-      const d = new Date(normalizedStr);
-      if (isNaN(d.getTime())) return dateStr;
+      const ms = parseLogTime(dateStr);
+      if (!ms) return dateStr;
+      const d = new Date(ms);
       return d.toLocaleString('en-US', {
         timeZone: 'Asia/Kathmandu',
         month: 'short',

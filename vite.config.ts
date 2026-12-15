@@ -1,15 +1,75 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+function lucideDirectImportsPlugin() {
+  let exportMap: Record<string, string> | null = null;
+  return {
+    name: 'lucide-direct-imports',
+    apply: 'build' as const,
+    enforce: 'pre' as const,
+    buildStart() {
+      if (exportMap) return;
+      try {
+        const barrelPath = path.resolve(
+          process.cwd(),
+          'node_modules/lucide-react/dist/esm/lucide-react.mjs'
+        );
+        const barrelSrc = fs.readFileSync(barrelPath, 'utf8');
+        const map: Record<string, string> = {};
+        const lineRe = /export\s*\{([^}]+)\}\s*from\s*['"](\.\/icons\/[^'"]+)['"]/g;
+        let m: RegExpExecArray | null;
+        while ((m = lineRe.exec(barrelSrc)) !== null) {
+          const target = m[2].replace('./', 'lucide-react/dist/esm/');
+          for (const part of m[1].split(',')) {
+            const asMatch = part.trim().match(/^default\s+as\s+(\w+)$/);
+            if (asMatch) map[asMatch[1]] = target;
+          }
+        }
+        exportMap = map;
+      } catch {
+        exportMap = {};
+      }
+    },
+    transform(code: string, id: string) {
+      if (!exportMap || id.includes('node_modules') || !/\.(tsx?|jsx?)$/.test(id)) return null;
+      if (!code.includes('lucide-react')) return null;
+      let changed = false;
+      const out = code.replace(
+        /import\s*\{([^}]+)\}\s*from\s*['"]lucide-react['"]\s*;?/g,
+        (full, specifiers) => {
+          const parts = specifiers.split(',').map((s: string) => s.trim()).filter(Boolean);
+          const lines: string[] = [];
+          for (const p of parts) {
+            const aliasMatch = p.match(/^(\w+)(?:\s+as\s+(\w+))?$/);
+            if (!aliasMatch) return full;
+            const orig = aliasMatch[1];
+            const local = aliasMatch[2] || orig;
+            const target = exportMap?.[orig];
+            if (!target) return full;
+            lines.push(`import ${local} from '${target}';`);
+          }
+          changed = true;
+          return lines.join('\n');
+        }
+      );
+      return changed ? { code: out, map: null } : null;
+    },
+  };
+}
+
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [
+    lucideDirectImportsPlugin(),
     react(),
     tailwindcss(),
     {
       name: 'safe-vite-client-ws',
+      apply: 'serve',
       transform(code, id) {
         if (id.includes('/@vite/client') || id.includes('client.mjs')) {
           return code.replace(
@@ -60,6 +120,7 @@ export default defineConfig({
         clientsClaim: true,
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,ico,png,svg,woff,woff2}'],
+        globIgnores: ['**/assets/aistudio/**'],
         navigateFallback: undefined,
         ignoreURLParametersMatching: [/.*/],
         runtimeCaching: [

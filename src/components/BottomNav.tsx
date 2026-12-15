@@ -101,28 +101,28 @@ export const BottomNav: React.FC<BottomNavProps> = React.memo(({
     <nav
       id="mobile-bottom-nav"
       aria-label="Mobile Navigation"
-      className="md:hidden fixed bottom-0 left-0 right-0 z-[1010] bg-white/95 backdrop-blur-lg border-t border-[#EFEAE4] shadow-[0_-4px_16px_rgba(0,0,0,0.06)] select-none"
+      className="md:hidden fixed bottom-0 left-0 right-0 z-[1010] bg-white/95 backdrop-blur-lg border-t border-orange-200/80 shadow-[0_-4px_16px_rgba(234,88,12,0.08)] select-none"
     >
-      <div className="w-full max-w-3xl mx-auto px-2 py-1.5 flex items-center justify-around">
+      <div className="w-full max-w-3xl mx-auto px-2 py-1.5 flex items-center justify-around gap-1">
         {/* Treks Home Tab */}
         <button
           type="button"
           id="tab-treks"
           onClick={() => handleMobileTabClick('treks')}
-          className={`flex-1 flex flex-col items-center justify-center py-1.5 px-2 rounded-xl transition-all relative ${
+          className={`flex-1 flex flex-col items-center justify-center py-1.5 px-1.5 rounded-xl transition-all relative ${
             currentTab === 'treks'
-              ? 'text-[#E08828] font-bold'
-              : 'text-[#8B8680] hover:text-[#1F1F1F] font-medium'
+              ? 'bg-gradient-to-r from-[#FF6600] to-orange-600 text-white font-bold shadow-[0_3px_10px_rgba(255,102,0,0.3)]'
+              : 'text-[#5A5551] hover:text-orange-600 font-medium'
           }`}
         >
-          <div
-            className={`p-1 rounded-lg transition-transform relative ${
-              currentTab === 'treks' ? 'bg-[#E08828]/10 scale-105' : ''
-            }`}
-          >
+          <div className="p-0.5 rounded-lg relative">
             <Home className="w-5 h-5" />
             {notifications?.treks?.hasUnread && (
-              <span className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-[#E08828] rounded-full ring-2 ring-white animate-pulse" />
+              <span
+                className={`absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full ring-2 animate-pulse ${
+                  currentTab === 'treks' ? 'bg-white ring-orange-500' : 'bg-[#FF6600] ring-white'
+                }`}
+              />
             )}
           </div>
           <span className="text-[10px] tracking-tight mt-0.5">Home</span>
@@ -133,20 +133,20 @@ export const BottomNav: React.FC<BottomNavProps> = React.memo(({
           type="button"
           id="tab-bookings"
           onClick={() => handleMobileTabClick('bookings')}
-          className={`flex-1 flex flex-col items-center justify-center py-1.5 px-2 rounded-xl transition-all relative ${
+          className={`flex-1 flex flex-col items-center justify-center py-1.5 px-1.5 rounded-xl transition-all relative ${
             currentTab === 'bookings'
-              ? 'text-[#7ABA42] font-bold'
-              : 'text-[#8B8680] hover:text-[#1F1F1F] font-medium'
+              ? 'bg-gradient-to-r from-[#FF6600] to-orange-600 text-white font-bold shadow-[0_3px_10px_rgba(255,102,0,0.3)]'
+              : 'text-[#5A5551] hover:text-orange-600 font-medium'
           }`}
         >
-          <div
-            className={`p-1 rounded-lg relative transition-transform ${
-              currentTab === 'bookings' ? 'bg-[#7ABA42]/10 scale-105' : ''
-            }`}
-          >
+          <div className="p-0.5 rounded-lg relative">
             <BookmarkCheck className="w-5 h-5" />
             {notifications?.bookings?.hasUnread && (
-              <span className="absolute -top-1 -right-1.5 px-1 min-w-[16px] h-4 bg-[#E08828] text-white text-[9px] font-extrabold rounded-full flex items-center justify-center shadow-xs animate-pulse">
+              <span
+                className={`absolute -top-1 -right-1.5 px-1 min-w-[16px] h-4 text-[9px] font-extrabold rounded-full flex items-center justify-center shadow-xs animate-pulse ${
+                  currentTab === 'bookings' ? 'bg-white text-orange-600' : 'bg-[#FF6600] text-white'
+                }`}
+              >
                 {notifications.bookings.count > 0 ? notifications.bookings.count : 1}
               </span>
             )}
@@ -159,20 +159,20 @@ export const BottomNav: React.FC<BottomNavProps> = React.memo(({
           type="button"
           id="tab-leaderboard"
           onClick={() => handleMobileTabClick('leaderboard')}
-          className={`flex-1 flex flex-col items-center justify-center py-1.5 px-2 rounded-xl transition-all relative ${
+          className={`flex-1 flex flex-col items-center justify-center py-1.5 px-1.5 rounded-xl transition-all relative ${
             currentTab === 'leaderboard'
-              ? 'text-amber-600 font-bold'
-              : 'text-[#8B8680] hover:text-[#1F1F1F] font-medium'
+              ? 'bg-gradient-to-r from-[#FF6600] to-orange-600 text-white font-bold shadow-[0_3px_10px_rgba(255,102,0,0.3)]'
+              : 'text-[#5A5551] hover:text-orange-600 font-medium'
           }`}
         >
-          <div
-            className={`p-1 rounded-lg relative transition-transform ${
-              currentTab === 'leaderboard' ? 'bg-amber-50 scale-105' : ''
-            }`}
-          >
-            <Trophy className={`w-5 h-5 ${currentTab === 'leaderboard' ? 'text-amber-500 fill-amber-100' : ''}`} />
+          <div className="p-0.5 rounded-lg relative">
+            <Trophy className={`w-5 h-5 ${currentTab === 'leaderboard' ? 'text-white fill-white/25' : 'text-amber-500'}`} />
             {notifications?.leaderboard?.hasUnread && (
-              <span className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-amber-500 rounded-full ring-2 ring-white animate-pulse" />
+              <span
+                className={`absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full ring-2 animate-pulse ${
+                  currentTab === 'leaderboard' ? 'bg-white ring-orange-500' : 'bg-[#FF6600] ring-white'
+                }`}
+              />
             )}
           </div>
           <span className="text-[10px] tracking-tight mt-0.5">Leaderboard</span>
@@ -183,32 +183,32 @@ export const BottomNav: React.FC<BottomNavProps> = React.memo(({
           type="button"
           id="tab-mapminers"
           onClick={() => handleMobileTabClick('mapminers', notifications?.mapminers?.targetId)}
-          className={`flex-1 flex flex-col items-center justify-center py-1.5 px-2 rounded-xl transition-all relative ${
+          className={`flex-1 flex flex-col items-center justify-center py-1.5 px-1.5 rounded-xl transition-all relative ${
             currentTab === 'mapminers'
-              ? 'text-[#7ABA42] font-bold'
-              : 'text-[#8B8680] hover:text-[#1F1F1F] font-medium'
+              ? 'bg-gradient-to-r from-[#FF6600] to-orange-600 text-white font-bold shadow-[0_3px_10px_rgba(255,102,0,0.3)]'
+              : 'text-[#5A5551] hover:text-orange-600 font-medium'
           }`}
         >
-          <div
-            className={`p-1 rounded-lg transition-transform flex items-center justify-center relative ${
-              currentTab === 'mapminers' ? 'bg-[#7ABA42]/10 scale-105' : ''
-            }`}
-          >
-            <div className="w-5 h-5 flex items-center justify-center overflow-hidden">
+          <div className="p-0.5 rounded-lg flex items-center justify-center relative">
+            <div className="w-5 h-5 flex items-center justify-center overflow-hidden rounded-md bg-white p-[1px]">
               <img
                 src="/mapminers-logo.png"
                 alt="MapMiners"
-                className="w-full h-full object-cover rounded-md"
+                className="w-full h-full object-cover rounded-sm"
                 onError={(e) => {
                   e.currentTarget.style.display = 'none';
                   const sibling = e.currentTarget.nextElementSibling;
                   if (sibling) sibling.classList.remove('hidden');
                 }}
               />
-              <Compass className="w-5 h-5 text-[#7ABA42] hidden" />
+              <Compass className="w-4 h-4 text-[#7ABA42] hidden" />
             </div>
             {notifications?.mapminers?.hasUnread && (
-              <span className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-[#7ABA42] rounded-full ring-2 ring-white animate-pulse" />
+              <span
+                className={`absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full ring-2 animate-pulse ${
+                  currentTab === 'mapminers' ? 'bg-white ring-orange-500' : 'bg-[#7ABA42] ring-white'
+                }`}
+              />
             )}
           </div>
           <span className="text-[10px] tracking-tight mt-0.5">MapMiners</span>
@@ -219,20 +219,20 @@ export const BottomNav: React.FC<BottomNavProps> = React.memo(({
           type="button"
           id="tab-gallery"
           onClick={() => handleMobileTabClick('gallery', notifications?.gallery?.targetId)}
-          className={`flex-1 flex flex-col items-center justify-center py-1.5 px-2 rounded-xl transition-all relative ${
+          className={`flex-1 flex flex-col items-center justify-center py-1.5 px-1.5 rounded-xl transition-all relative ${
             currentTab === 'gallery'
-              ? 'text-[#7ABA42] font-bold'
-              : 'text-[#8B8680] hover:text-[#1F1F1F] font-medium'
+              ? 'bg-gradient-to-r from-[#FF6600] to-orange-600 text-white font-bold shadow-[0_3px_10px_rgba(255,102,0,0.3)]'
+              : 'text-[#5A5551] hover:text-orange-600 font-medium'
           }`}
         >
-          <div
-            className={`p-1 rounded-lg transition-transform flex items-center justify-center relative ${
-              currentTab === 'gallery' ? 'bg-[#7ABA42]/10 scale-105' : ''
-            }`}
-          >
-            <Camera className="w-5 h-5 text-[#7ABA42]" />
+          <div className="p-0.5 rounded-lg flex items-center justify-center relative">
+            <Camera className={`w-5 h-5 ${currentTab === 'gallery' ? 'text-white' : 'text-[#7ABA42]'}`} />
             {notifications?.gallery?.hasUnread && (
-              <span className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-[#7ABA42] rounded-full ring-2 ring-white animate-pulse" />
+              <span
+                className={`absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full ring-2 animate-pulse ${
+                  currentTab === 'gallery' ? 'bg-white ring-orange-500' : 'bg-[#7ABA42] ring-white'
+                }`}
+              />
             )}
           </div>
           <span className="text-[10px] tracking-tight mt-0.5">Gallery</span>
@@ -244,17 +244,17 @@ export const BottomNav: React.FC<BottomNavProps> = React.memo(({
             type="button"
             id="tab-resources"
             onClick={() => setDropdownOpen(!dropdownOpen)}
-            className={`w-full flex flex-col items-center justify-center py-1.5 px-2 rounded-xl transition-all relative ${
+            className={`w-full flex flex-col items-center justify-center py-1.5 px-1.5 rounded-xl transition-all relative ${
               dropdownOpen
-                ? 'text-[#E08828] font-bold'
-                : 'text-[#8B8680] hover:text-[#1F1F1F] font-medium'
+                ? 'bg-gradient-to-r from-[#FF6600] to-orange-600 text-white font-bold shadow-[0_3px_10px_rgba(255,102,0,0.3)]'
+                : 'text-[#5A5551] hover:text-orange-600 font-medium'
             }`}
           >
-            <div className={`p-1 rounded-lg flex items-center justify-center ${dropdownOpen ? 'bg-[#E08828]/10 scale-105' : ''}`}>
+            <div className="p-0.5 rounded-lg flex items-center justify-center">
               <div className="flex flex-col items-center justify-center gap-[3px] w-5 h-5 shrink-0">
-                <span className={`w-4 h-[2px] rounded-full transition-colors ${dropdownOpen ? 'bg-[#E08828]' : 'bg-[#5A5551]'}`} />
-                <span className="w-4 h-[2px] rounded-full bg-[#7ABA42]" />
-                <span className={`w-4 h-[2px] rounded-full transition-colors ${dropdownOpen ? 'bg-[#E08828]' : 'bg-[#5A5551]'}`} />
+                <span className={`w-4 h-[2px] rounded-full transition-colors ${dropdownOpen ? 'bg-white' : 'bg-[#5A5551]'}`} />
+                <span className={`w-4 h-[2px] rounded-full transition-colors ${dropdownOpen ? 'bg-orange-200' : 'bg-[#FF6600]'}`} />
+                <span className={`w-4 h-[2px] rounded-full transition-colors ${dropdownOpen ? 'bg-white' : 'bg-[#5A5551]'}`} />
               </div>
             </div>
             <span className="text-[10px] tracking-tight mt-0.5">Resources</span>

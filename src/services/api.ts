@@ -1145,18 +1145,38 @@ export async function uploadBlogImage(fileOrBase64: File | string): Promise<stri
     body = formData;
   }
 
-  const res = await apiFetch('upload/image', {
-    method: 'POST',
-    headers,
-    body
-  });
+  const maxAttempts = 3;
+  let lastError: Error | null = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const res = await apiFetch('upload/image', {
+        method: 'POST',
+        headers,
+        body
+      });
 
-  const json = await res.json();
-  const imageUrl = json.url || json.data?.url;
-  if (!res.ok || !json.success || !imageUrl) {
-    throw new Error(json.error || 'Failed to upload photo to Cloudflare R2');
+      const json = await res.json().catch(() => ({} as any));
+      const imageUrl = json.url || json.data?.url;
+      if (res.ok && json.success && imageUrl) {
+        return imageUrl;
+      }
+
+      const errMsg = json.error || `Failed to upload photo to Cloudflare R2 (HTTP ${res.status})`;
+      const isTransient = res.status >= 500 || res.status === 429 || /10001|internal error|try again/i.test(errMsg);
+      lastError = new Error(errMsg);
+      if (!isTransient || attempt === maxAttempts) {
+        throw lastError;
+      }
+    } catch (err: any) {
+      lastError = err instanceof Error ? err : new Error(String(err || 'Failed to upload photo to Cloudflare R2'));
+      const isTransient = /10001|internal error|try again|network|fetch/i.test(lastError.message);
+      if (!isTransient || attempt === maxAttempts) {
+        throw lastError;
+      }
+    }
+    await new Promise((r) => setTimeout(r, 600 * attempt));
   }
-  return imageUrl;
+  throw lastError || new Error('Failed to upload photo to Cloudflare R2');
 }
 
 /**
@@ -1172,12 +1192,9 @@ export async function likeBlog(blogId: number) {
   }
 }
 
-/**
- * Upload an image directly to Cloudflare R2 Storage with progress tracking.
- */
-export function uploadImageToR2WithProgress(
+function attemptUploadImageToR2(
   fileOrBlob: File | Blob,
-  folder = 'general',
+  folder: string,
   onProgress?: (percent: number) => void
 ): Promise<{ url: string; fileName: string; secure_url: string; public_id: string }> {
   return new Promise((resolve, reject) => {
@@ -1194,6 +1211,12 @@ export function uploadImageToR2WithProgress(
       };
     }
 
+    const createUploadError = (message: string, transient: boolean) => {
+      const error = new Error(message) as Error & { isTransient?: boolean };
+      error.isTransient = transient;
+      return error;
+    };
+
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) {
         try {
@@ -1207,34 +1230,71 @@ export function uploadImageToR2WithProgress(
               public_id: resData.fileName || ''
             });
           } else {
-            reject(new Error(resData.error || 'Failed to upload photo to Cloudflare R2'));
+            const msg = resData.error || 'Failed to upload photo to Cloudflare R2';
+            reject(createUploadError(msg, /10001|internal error|try again/i.test(msg)));
           }
         } catch {
-          reject(new Error('Invalid response from Cloudflare R2 Storage'));
+          reject(createUploadError('Invalid response from Cloudflare R2 Storage', false));
         }
       } else {
+        let msg = xhr.statusText || 'R2 upload failed';
         try {
           const errBody = JSON.parse(xhr.responseText);
-          reject(new Error(errBody.error || xhr.statusText || 'R2 upload failed'));
+          msg = errBody.error || msg;
         } catch {
-          reject(new Error(xhr.statusText || 'R2 upload failed'));
+          // Keep statusText fallback
         }
+        const isTransient =
+          xhr.status >= 500 ||
+          xhr.status === 429 ||
+          /10001|internal error|try again/i.test(msg);
+        reject(createUploadError(msg, isTransient));
       }
     };
 
     xhr.onerror = () => {
-      reject(new Error('Network error during photo upload to Cloudflare R2'));
+      reject(createUploadError('Network error during photo upload to Cloudflare R2', true));
     };
 
     const formData = new FormData();
-    const fileName = (fileOrBlob instanceof File && fileOrBlob.name) 
-      ? fileOrBlob.name 
+    const fileName = (fileOrBlob instanceof File && fileOrBlob.name)
+      ? fileOrBlob.name
       : `${folder}_${Date.now()}.jpg`;
     formData.append('file', fileOrBlob, fileName);
     formData.append('folder', folder);
 
     xhr.send(formData);
   });
+}
+
+/**
+ * Upload an image directly to Cloudflare R2 Storage with progress tracking
+ * and automatic retry on transient R2 errors (e.g., error 10001 / 5xx).
+ */
+export async function uploadImageToR2WithProgress(
+  fileOrBlob: File | Blob,
+  folder = 'general',
+  onProgress?: (percent: number) => void
+): Promise<{ url: string; fileName: string; secure_url: string; public_id: string }> {
+  const maxAttempts = 4;
+  const retryDelaysMs = [600, 1400, 2600];
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await attemptUploadImageToR2(fileOrBlob, folder, onProgress);
+    } catch (err: any) {
+      const isTransient =
+        Boolean(err?.isTransient) ||
+        /10001|internal error|try again|network error/i.test(err?.message || '');
+      if (!isTransient || attempt === maxAttempts) {
+        throw err;
+      }
+      if (onProgress) onProgress(0);
+      await new Promise((resolve) => setTimeout(resolve, retryDelaysMs[attempt - 1] || 2000));
+    }
+  }
+
+  throw new Error('Failed to upload photo to Cloudflare R2');
 }
 
 export interface AdminAuditLogPayload {
