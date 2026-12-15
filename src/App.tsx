@@ -198,6 +198,10 @@ function MainApp() {
   const handledReviewUrlRef = useRef<string | null>(null);
   const handledTrekFetchKeyRef = useRef<string | null>(null);
   const closedTrekUrlKeyRef = useRef<string | null>(null);
+  const handledUrlTabKeyRef = useRef<string | null>(null);
+  const handledInfoPageUrlRef = useRef<string | null>(null);
+  const handledRegisterUrlRef = useRef<string | null>(null);
+  const handledTrekModalUrlRef = useRef<string | null>(null);
   const [showMapMinerContribute, setShowMapMinerContribute] = useState(false);
   const [infoModalPage, setInfoModalPage] = useState<SubPageType | null>(() => {
     try {
@@ -324,12 +328,51 @@ function MainApp() {
     }
   }, [isAtRootScreen, hasAnyModalOpen, currentTab]);
 
-  const closeAllOverlays = useCallback(() => {
+  const clearSharedLinkParams = useCallback((includeTabParams = false) => {
     try {
-      if (navStateRef.current.itineraryModalTrek) {
-        closedTrekUrlKeyRef.current = `${window.location.search}${window.location.hash}`;
+      const url = new URL(window.location.href);
+      const paramsToClear = [
+        'hike',
+        'trek',
+        'id',
+        'faq',
+        'view',
+        'page',
+        'info',
+        'register',
+        'action',
+        ...(includeTabParams ? ['tab', 'route'] : []),
+      ];
+      let changed = false;
+      for (const key of paramsToClear) {
+        if (url.searchParams.has(key)) {
+          url.searchParams.delete(key);
+          changed = true;
+        }
+      }
+      if (
+        /^#(?:itinerary|trek|faq)-/i.test(url.hash) ||
+        url.hash === '#faq' ||
+        (includeTabParams && (url.hash === '#admin' || url.hash === '#mapminers'))
+      ) {
+        url.hash = '';
+        changed = true;
+      }
+      if (changed) {
+        const nextUrl = `${url.pathname}${url.search}${url.hash}`;
+        window.history.replaceState(window.history.state, '', nextUrl);
       }
     } catch {}
+  }, []);
+
+  const closeAllOverlays = useCallback(() => {
+    try {
+      const currentKey = `${window.location.search}${window.location.hash}`;
+      if (currentKey) {
+        closedTrekUrlKeyRef.current = currentKey;
+      }
+    } catch {}
+    clearSharedLinkParams(true);
     setItineraryModalTrek(null);
     setInfoModalPage(null);
     setSelectedTrekForRegister(null);
@@ -342,7 +385,7 @@ function MainApp() {
     setVoucherTargetBooking(null);
     setProfileModalOpen(false);
     setShowMapMinerContribute(false);
-  }, []);
+  }, [clearSharedLinkParams]);
 
   // In-app contextual navigation notifications
   const [notifications, setNotifications] = useState<NavigationNotifications>({
@@ -471,6 +514,13 @@ function MainApp() {
   ]);
 
   const handleOpenInfoPage = useCallback((page: SubPageType) => {
+    try {
+      const currentKey = `${window.location.search}${window.location.hash}`;
+      if (currentKey) {
+        closedTrekUrlKeyRef.current = currentKey;
+      }
+    } catch {}
+    clearSharedLinkParams(false);
     setItineraryModalTrek(null);
     setSelectedTrekForRegister(null);
     setShowInviteModal(false);
@@ -483,7 +533,7 @@ function MainApp() {
     setProfileModalOpen(false);
     setShowMapMinerContribute(false);
     setInfoModalPage(page);
-  }, []);
+  }, [clearSharedLinkParams]);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -514,6 +564,7 @@ function MainApp() {
         setShowVoucherModal(false);
         setVoucherTargetBooking(null);
       } else if (s.showFeedbackModal) {
+        clearSharedLinkParams(false);
         setShowFeedbackModal(false);
         setFeedbackModalTrek(null);
         setFeedbackModalBooking(null);
@@ -521,13 +572,16 @@ function MainApp() {
         setShowInviteModal(false);
         setSelectedTrekForInvite(null);
       } else if (s.selectedTrekForRegister) {
+        clearSharedLinkParams(false);
         setSelectedTrekForRegister(null);
       } else if (s.itineraryModalTrek) {
         try {
           closedTrekUrlKeyRef.current = `${window.location.search}${window.location.hash}`;
         } catch {}
+        clearSharedLinkParams(false);
         setItineraryModalTrek(null);
       } else if (s.infoModalPage) {
+        clearSharedLinkParams(false);
         setInfoModalPage(null);
       } else if (s.profileModalOpen) {
         setProfileModalOpen(false);
@@ -561,7 +615,7 @@ function MainApp() {
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [closeAuthModal]);
+  }, [closeAuthModal, clearSharedLinkParams]);
 
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
@@ -1062,17 +1116,23 @@ function MainApp() {
   useEffect(() => {
     const handleUrlRouting = () => {
       try {
+        const urlKey = `${window.location.search}${window.location.hash}`;
         const searchParams = new URLSearchParams(window.location.search);
         const hash = window.location.hash || '';
 
         // 1. Tab Routing (?tab=bookings, ?tab=leaderboard, ?tab=gallery, ?tab=mapminers, ?tab=admin, etc.)
         const tabParam = searchParams.get('tab');
-        if (tabParam && ['treks', 'bookings', 'saved', 'mapminers', 'gallery', 'leaderboard', 'admin'].includes(tabParam)) {
-          setCurrentTab(tabParam as any);
-        } else if (hash === '#admin') {
-          setCurrentTab('admin');
-        } else if (searchParams.has('route') || hash === '#mapminers') {
-          setCurrentTab('mapminers');
+        if (handledUrlTabKeyRef.current !== urlKey) {
+          if (tabParam && ['treks', 'bookings', 'saved', 'mapminers', 'gallery', 'leaderboard', 'admin'].includes(tabParam)) {
+            handledUrlTabKeyRef.current = urlKey;
+            setCurrentTab(tabParam as any);
+          } else if (hash === '#admin') {
+            handledUrlTabKeyRef.current = urlKey;
+            setCurrentTab('admin');
+          } else if (searchParams.has('route') || hash === '#mapminers') {
+            handledUrlTabKeyRef.current = urlKey;
+            setCurrentTab('mapminers');
+          }
         }
 
         // 2. Direct Review Form & Info Pages Modal Routing (?page=reviews -> review form; ?page=payment, ?page=blogs, ?page=trek_tips, etc.)
@@ -1087,8 +1147,9 @@ function MainApp() {
               setFeedbackModalTrek(latestBooking ? findTrekForBooking(latestBooking) : null);
               setShowFeedbackModal(true);
             }
-          } else {
+          } else if (handledInfoPageUrlRef.current !== urlKey) {
             handledReviewUrlRef.current = null;
+            handledInfoPageUrlRef.current = urlKey;
             if (norm === 'payment' || norm === 'pricing' || norm === 'pay' || norm === 'qr') {
               setInfoModalPage('payment');
             } else if (norm === 'blogs' || norm === 'blog' || norm === 'stories') {
@@ -1107,6 +1168,7 @@ function MainApp() {
           }
         } else {
           handledReviewUrlRef.current = null;
+          handledInfoPageUrlRef.current = null;
         }
 
         // 3. Register Form Direct Routing (?page=register or ?register=... or ?action=register)
@@ -1115,22 +1177,27 @@ function MainApp() {
         if (regTrekTarget === 'true' || regTrekTarget === '1') regTrekTarget = '';
 
         if (isRegisterPage) {
-          const targetId = regTrekTarget || searchParams.get('hike') || searchParams.get('trek') || searchParams.get('id') || '';
-          const cleanTarget = targetId.trim().toLowerCase();
-          const cleanNum = targetId.match(/\d+/)?.[0] || '';
+          if (handledRegisterUrlRef.current !== urlKey) {
+            const targetId = regTrekTarget || searchParams.get('hike') || searchParams.get('trek') || searchParams.get('id') || '';
+            const cleanTarget = targetId.trim().toLowerCase();
+            const cleanNum = targetId.match(/\d+/)?.[0] || '';
 
-          if (treks && treks.length > 0) {
-            const match = treks.find((t) => {
-              if (cleanTarget && String(t.id || '').toLowerCase() === cleanTarget) return true;
-              if (cleanTarget && String(t.hike_number || '').toLowerCase() === cleanTarget) return true;
-              if (cleanNum && (String(t.hike_number) === cleanNum || String(t.id).toLowerCase() === `hike-${cleanNum}`)) return true;
-              return false;
-            }) || treks[0];
+            if (treks && treks.length > 0) {
+              const match = treks.find((t) => {
+                if (cleanTarget && String(t.id || '').toLowerCase() === cleanTarget) return true;
+                if (cleanTarget && String(t.hike_number || '').toLowerCase() === cleanTarget) return true;
+                if (cleanNum && (String(t.hike_number) === cleanNum || String(t.id).toLowerCase() === `hike-${cleanNum}`)) return true;
+                return false;
+              }) || treks[0];
 
-            if (match) {
-              setSelectedTrekForRegister(match);
+              if (match) {
+                handledRegisterUrlRef.current = urlKey;
+                setSelectedTrekForRegister(match);
+              }
             }
           }
+        } else {
+          handledRegisterUrlRef.current = null;
         }
 
         // 4. Trek Itinerary Modal Routing (?hike=..., ?trek=..., ?id=..., ?faq=..., #itinerary-...)
@@ -1145,13 +1212,15 @@ function MainApp() {
         }
 
         if (targetTrekId && targetTrekId !== 'preview' && !isRegisterPage) {
-          const urlKey = `${window.location.search}${window.location.hash}`;
-          if (!tabParam && hash !== '#admin' && !searchParams.has('route') && hash !== '#mapminers') {
-            setCurrentTab('treks');
-          }
-
           if (closedTrekUrlKeyRef.current === urlKey) {
             return;
+          }
+
+          if (handledUrlTabKeyRef.current !== urlKey) {
+            handledUrlTabKeyRef.current = urlKey;
+            if (!tabParam && hash !== '#admin' && !searchParams.has('route') && hash !== '#mapminers') {
+              setCurrentTab('treks');
+            }
           }
 
           const cleanTarget = targetTrekId.trim().toLowerCase();
@@ -1165,22 +1234,28 @@ function MainApp() {
               return false;
             });
 
-          const immediateMatch = findLocalTrekMatch();
-          if (immediateMatch) {
-            setItineraryModalTrek((prev) => prev || immediateMatch);
-            setItineraryModalType(isFaqView ? 'faq' : 'itinerary');
+          if (handledTrekModalUrlRef.current !== urlKey) {
+            const immediateMatch = findLocalTrekMatch();
+            if (immediateMatch) {
+              handledTrekModalUrlRef.current = urlKey;
+              setItineraryModalTrek((prev) => prev || immediateMatch);
+              setItineraryModalType(isFaqView ? 'faq' : 'itinerary');
+            }
           }
 
           if (handledTrekFetchKeyRef.current !== urlKey) {
             handledTrekFetchKeyRef.current = urlKey;
             fetchSingleTrek(targetTrekId).then((singleTrek) => {
-              if (closedTrekUrlKeyRef.current === urlKey) return;
+              const liveUrlKey = `${window.location.search}${window.location.hash}`;
+              if (closedTrekUrlKeyRef.current === urlKey || liveUrlKey !== urlKey) return;
               if (singleTrek) {
+                handledTrekModalUrlRef.current = urlKey;
                 setItineraryModalTrek(singleTrek);
                 setItineraryModalType(isFaqView ? 'faq' : 'itinerary');
               } else {
                 const localMatch = findLocalTrekMatch();
                 if (localMatch) {
+                  handledTrekModalUrlRef.current = urlKey;
                   setItineraryModalTrek(localMatch);
                   setItineraryModalType(isFaqView ? 'faq' : 'itinerary');
                 }
@@ -1189,6 +1264,7 @@ function MainApp() {
           }
         } else {
           handledTrekFetchKeyRef.current = null;
+          handledTrekModalUrlRef.current = null;
         }
       } catch (e) {
         console.warn('Could not parse shared URL parameters:', e);
@@ -2046,14 +2122,19 @@ function MainApp() {
             latestBooking={latestUserBooking}
             existingBookings={bookings}
             isOpen={Boolean(selectedTrekForRegister)}
-            onClose={() => setSelectedTrekForRegister(null)}
+            onClose={() => {
+              clearSharedLinkParams(false);
+              setSelectedTrekForRegister(null);
+            }}
             onSubmit={handleRegisterSubmit}
             onNavigateToBookings={() => handleMainTabChange('bookings')}
             onNavigateToPayment={() => {
+              clearSharedLinkParams(false);
               setSelectedTrekForRegister(null);
               setInfoModalPage('payment');
             }}
             onOpenSafetyPolicy={() => {
+              clearSharedLinkParams(false);
               setSelectedTrekForRegister(null);
               setInfoModalPage('safety_policy');
             }}
@@ -2080,6 +2161,7 @@ function MainApp() {
               try {
                 closedTrekUrlKeyRef.current = `${window.location.search}${window.location.hash}`;
               } catch {}
+              clearSharedLinkParams(false);
               setItineraryModalTrek(null);
             }}
             trek={itineraryModalTrek}
@@ -2088,6 +2170,7 @@ function MainApp() {
               try {
                 closedTrekUrlKeyRef.current = `${window.location.search}${window.location.hash}`;
               } catch {}
+              clearSharedLinkParams(false);
               setItineraryModalTrek(null);
               setSelectedTrekForRegister(t);
             }}
@@ -2100,6 +2183,7 @@ function MainApp() {
             <TrekFeedbackModal
               isOpen={showFeedbackModal}
               onClose={() => {
+                clearSharedLinkParams(false);
                 setShowFeedbackModal(false);
                 setFeedbackModalTrek(null);
                 setFeedbackModalBooking(null);
@@ -2120,10 +2204,14 @@ function MainApp() {
           <Suspense fallback={null}>
             <InfoPagesModal
               isOpen={Boolean(infoModalPage)}
-              onClose={() => setInfoModalPage(null)}
+              onClose={() => {
+                clearSharedLinkParams(false);
+                setInfoModalPage(null);
+              }}
               initialPage={infoModalPage || 'payment'}
               treks={treks}
               onNavigateToBookings={() => {
+                clearSharedLinkParams(true);
                 setInfoModalPage(null);
                 setCurrentTab('bookings');
               }}
