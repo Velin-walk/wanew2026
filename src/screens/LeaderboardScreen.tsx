@@ -569,50 +569,31 @@ export const LeaderboardScreen: React.FC<{ onNavigateToMapMiners?: () => void }>
       {/* Main Foreground Content */}
       <div className="relative z-10 space-y-5 sm:space-y-7">
         
-        {/* Soft Neumorphic Hero Banner */}
-        <div className="bg-white rounded-3xl p-5 sm:p-7 border border-slate-200/90 shadow-[6px_6px_20px_#d1d9e6,-6px_-6px_20px_#ffffff] relative overflow-hidden">
-          {/* Subtle ambient orange glow in background */}
-          <div className="absolute top-0 right-0 w-80 h-80 bg-orange-500/5 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20" />
-
-          <div className="relative z-10 w-full">
-            <div className="flex flex-wrap items-center justify-between gap-2.5 mb-3">
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-50 border border-slate-200/80 shadow-[2px_2px_6px_#d1d9e6,-2px_-2px_6px_#ffffff] text-orange-700 text-xs font-black uppercase tracking-wider">
-                <Crown className="w-3.5 h-3.5 text-orange-600 shrink-0" />
-                <span>Community Leadership Board</span>
+        {/* Compact Header Card */}
+        <div className="bg-white rounded-3xl px-5 py-4 sm:px-7 sm:py-5 border border-slate-200/90 shadow-[6px_6px_20px_#d1d9e6,-6px_-6px_20px_#ffffff] relative overflow-hidden">
+          <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4 lg:gap-6">
+            <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-orange-50 border border-orange-200/80 flex items-center justify-center text-orange-600 shrink-0">
+                <Crown className="w-5 h-5 sm:w-6 sm:h-6" />
               </div>
-
-              <div className="flex items-center gap-1.5">
-                <span className="text-[10px] text-slate-700 font-extrabold uppercase tracking-widest bg-slate-100 border border-slate-200 px-3 py-1.5 rounded-full shadow-[inset_1px_1px_3px_#c8d2df,inset_-1px_-1px_3px_#ffffff] flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                  <span>Updated: {lastUpdatedText}</span>
+              <div className="min-w-0">
+                <span className="text-xs font-bold text-orange-700 tracking-wide block">
+                  Community Leadership Board
                 </span>
-                <button
-                  type="button"
-                  onClick={() => loadData(true)}
-                  disabled={loading}
-                  title="Refresh & sync latest feed"
-                  className="p-1.5 rounded-full bg-slate-100 hover:bg-white text-slate-600 hover:text-orange-600 border border-slate-200 shadow-[2px_2px_5px_#c8d2df,-2px_-2px_5px_#ffffff] active:shadow-[inset_1px_1px_3px_#c8d2df] transition-all cursor-pointer disabled:opacity-50"
-                >
-                  <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin text-orange-600' : ''}`} />
-                </button>
-              </div>
-            </div>
-
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 my-2">
-              <div className="max-w-2xl">
-                <h1 className="text-xl sm:text-3xl font-black tracking-tight text-slate-900 leading-tight">
+                <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 leading-tight text-balance mt-0.5">
                   Celebrating Community Milestones
                 </h1>
-                <p className="text-xs sm:text-sm text-slate-500 font-medium mt-1">
+                <p className="text-xs sm:text-sm text-slate-500 font-medium mt-0.5">
                   Tracking Himalayan journeys, elevation ascents, and collective endurance records.
                 </p>
               </div>
+            </div>
 
-              {/* Circular Milestone Ring Gauge inspired directly by the 75% gauge in reference image */}
-              <div className="hidden sm:flex items-center gap-4 bg-[#f0f4f9] p-3 rounded-2xl border border-white/90 shadow-[4px_4px_12px_#d1d9e6,-4px_-4px_12px_#ffffff] shrink-0">
-                <div className="relative w-16 h-16 flex items-center justify-center">
-                  <svg className="w-16 h-16 transform -rotate-90" viewBox="0 0 64 64">
-                    {/* Background Track */}
+            <div className="flex items-center justify-between lg:justify-end gap-4 pt-3 lg:pt-0 border-t lg:border-t-0 border-slate-100 shrink-0">
+              {/* Circular Milestone Ring Gauge */}
+              <div className="hidden sm:flex items-center gap-3 lg:pr-4 lg:border-r lg:border-slate-200/80 shrink-0">
+                <div className="relative w-12 h-12 flex items-center justify-center shrink-0">
+                  <svg className="w-12 h-12 transform -rotate-90" viewBox="0 0 64 64">
                     <circle
                       cx="32"
                       cy="32"
@@ -621,7 +602,6 @@ export const LeaderboardScreen: React.FC<{ onNavigateToMapMiners?: () => void }>
                       strokeWidth="5"
                       fill="transparent"
                     />
-                    {/* Orange Progress Arc */}
                     <circle
                       cx="32"
                       cy="32"
@@ -635,65 +615,36 @@ export const LeaderboardScreen: React.FC<{ onNavigateToMapMiners?: () => void }>
                       className="transition-all duration-1000 ease-out"
                     />
                   </svg>
-                  {/* Embossed inner circle disc */}
-                  <div className="absolute inset-2.5 rounded-full bg-[#f0f4f9] shadow-[2px_2px_5px_#c8d2df,-2px_-2px_5px_#ffffff] flex flex-col items-center justify-center">
-                    <span className="text-[11px] font-black text-slate-900 leading-none">{milestoneProgress.pct}%</span>
-                  </div>
+                  <span className="absolute text-[10px] font-black text-slate-900 tabular-nums leading-none">
+                    {milestoneProgress.pct}%
+                  </span>
                 </div>
-                <div className="text-left pr-2">
-                  <span className="text-[10px] font-black uppercase text-slate-400 block tracking-wider">Goal Progress</span>
-                  <span className="text-xs font-black text-slate-800 block mt-0.5">
+                <div className="text-left">
+                  <span className="text-[11px] font-bold text-slate-500 block">Goal Progress</span>
+                  <span className="text-xs font-black text-slate-800 tabular-nums block whitespace-nowrap">
                     {currentStats?.totalDistance?.toLocaleString() || 0} / {milestoneProgress.nextTarget.toLocaleString()} km
                   </span>
-                  <span className="text-[10px] text-orange-600 font-bold block">Next major landmark</span>
+                  <span className="text-[11px] text-orange-600 font-semibold block">Next major landmark</span>
                 </div>
+              </div>
+
+              {/* Sync timestamp & refresh action */}
+              <div className="flex items-center justify-between sm:justify-end gap-2.5 w-full sm:w-auto">
+                <span className="text-[11px] text-slate-500 font-semibold tabular-nums whitespace-nowrap">
+                  Updated {lastUpdatedText}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => loadData(true)}
+                  disabled={loading}
+                  title="Refresh & sync latest feed"
+                  aria-label="Refresh leaderboard data"
+                  className="w-9 h-9 rounded-xl bg-slate-50 hover:bg-orange-50 text-slate-600 hover:text-orange-600 border border-slate-200/90 flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-orange-600' : ''}`} />
+                </button>
               </div>
             </div>
-
-            {/* Tactile Neumorphic Stat Tiles */}
-            {currentStats && (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 mt-4 pt-4 border-t border-slate-200/80">
-                <div className="bg-[#f8fafc] rounded-2xl p-3 border border-slate-200/80 shadow-[2px_2px_6px_#d1d9e6,-2px_-2px_6px_#ffffff] flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-orange-50 border border-orange-200/60 text-orange-600 flex items-center justify-center shrink-0">
-                    <Footprints className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-[10px] font-bold text-slate-500 block uppercase tracking-wider truncate">Walkers</span>
-                    <strong className="text-xs sm:text-sm font-black text-slate-900">{currentStats.totalHikers?.toLocaleString() || '—'}</strong>
-                  </div>
-                </div>
-
-                <div className="bg-[#f8fafc] rounded-2xl p-3 border border-slate-200/80 shadow-[2px_2px_6px_#d1d9e6,-2px_-2px_6px_#ffffff] flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200/60 text-amber-600 flex items-center justify-center shrink-0">
-                    <Mountain className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-[10px] font-bold text-slate-500 block uppercase tracking-wider truncate">Treks Held</span>
-                    <strong className="text-xs sm:text-sm font-black text-slate-900">{currentStats.totalEvents?.toLocaleString() || '—'}</strong>
-                  </div>
-                </div>
-
-                <div className="bg-[#f8fafc] rounded-2xl p-3 border border-slate-200/80 shadow-[2px_2px_6px_#d1d9e6,-2px_-2px_6px_#ffffff] flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200/60 text-amber-600 flex items-center justify-center shrink-0">
-                    <Sparkles className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-[10px] font-bold text-slate-500 block uppercase tracking-wider truncate">Distance</span>
-                    <strong className="text-xs sm:text-sm font-black text-slate-900">{currentStats.totalDistance ? `${currentStats.totalDistance.toLocaleString()} km` : '—'}</strong>
-                  </div>
-                </div>
-
-                <div className="bg-[#f8fafc] rounded-2xl p-3 border border-slate-200/80 shadow-[2px_2px_6px_#d1d9e6,-2px_-2px_6px_#ffffff] flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200/60 text-emerald-600 flex items-center justify-center shrink-0">
-                    <Calendar className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-[10px] font-bold text-slate-500 block uppercase tracking-wider truncate">Recent 30D</span>
-                    <strong className="text-xs sm:text-sm font-black text-slate-900">{currentStats.hikesLast30 || 0} events</strong>
-                  </div>
-                </div>
-              </div>
-            )}
           </div>
         </div>
 

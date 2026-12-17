@@ -148,34 +148,96 @@ export const CommunityMilestoneCard: React.FC<CommunityMilestoneCardProps> = Rea
         </div>
       </div>
 
-      {currentStats && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          <div className="p-3 bg-[#f0f4f9] rounded-2xl border border-white/90 shadow-[3px_3px_8px_#d1d9e6,-3px_-3px_8px_#ffffff]">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Total KM</span>
-            <span className="text-base sm:text-lg font-black text-orange-600 block mt-0.5">
-              {currentStats.totalDistance?.toLocaleString() || '0'} km
+      {currentStats && (() => {
+        const totalDist = currentStats.totalDistance || 0;
+        const totalEvents = currentStats.totalEvents || 0;
+        const hikeDist = currentStats.totalHikeDist || 0;
+        const trekDist = currentStats.totalTrekDist || 0;
+
+        const nextKmTarget = Math.max(10000, Math.ceil(totalDist / 10000) * 10000);
+        const totalKmPct = Math.min(100, Math.round((totalDist / nextKmTarget) * 100));
+
+        const nextEventsTarget = Math.max(100, Math.ceil(totalEvents / 100) * 100);
+        const eventsPct = Math.min(100, Math.round((totalEvents / nextEventsTarget) * 100));
+
+        const hikePct = totalDist > 0 ? Math.min(100, Math.round((hikeDist / totalDist) * 100)) : 0;
+        const trekPct = totalDist > 0 ? Math.min(100, Math.round((trekDist / totalDist) * 100)) : 0;
+        const circumference = 2 * Math.PI * 26;
+
+        const renderRing = (pct: number, stroke: string, track: string, textColor = 'text-slate-900') => (
+          <div className="relative w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center shrink-0">
+            <svg className="w-full h-full transform -rotate-90" viewBox="0 0 64 64">
+              <circle
+                cx="32"
+                cy="32"
+                r="26"
+                stroke={track}
+                strokeWidth="5"
+                fill="transparent"
+              />
+              <circle
+                cx="32"
+                cy="32"
+                r="26"
+                stroke={stroke}
+                strokeWidth="5"
+                strokeDasharray={circumference}
+                strokeDashoffset={circumference * (1 - pct / 100)}
+                strokeLinecap="round"
+                fill="transparent"
+                className="transition-all duration-1000 ease-out"
+              />
+            </svg>
+            <span className={`absolute text-[9px] sm:text-[10px] font-black tabular-nums leading-none ${textColor}`}>
+              {pct}%
             </span>
           </div>
-          <div className="p-3 bg-[#f0f4f9] rounded-2xl border border-white/90 shadow-[3px_3px_8px_#d1d9e6,-3px_-3px_8px_#ffffff]">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Events</span>
-            <span className="text-base sm:text-lg font-black text-slate-800 block mt-0.5">
-              {currentStats.totalEvents || 0} conducted
-            </span>
+        );
+
+        return (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div className="p-3 bg-[#f0f4f9] rounded-2xl border border-white/90 shadow-[3px_3px_8px_#d1d9e6,-3px_-3px_8px_#ffffff] flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block truncate">Total KM</span>
+                <span className="text-sm sm:text-lg font-black text-orange-600 tabular-nums block mt-0.5 truncate">
+                  {totalDist.toLocaleString()} km
+                </span>
+              </div>
+              {renderRing(totalKmPct, '#FF6600', '#dbe3ed')}
+            </div>
+
+            <div className="p-3 bg-[#f0f4f9] rounded-2xl border border-white/90 shadow-[3px_3px_8px_#d1d9e6,-3px_-3px_8px_#ffffff] flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block truncate">Events</span>
+                <span className="text-sm sm:text-lg font-black text-slate-800 tabular-nums block mt-0.5 truncate">
+                  {totalEvents} conducted
+                </span>
+              </div>
+              {renderRing(eventsPct, '#334155', '#dbe3ed')}
+            </div>
+
+            <div className="p-3 bg-emerald-50/70 rounded-2xl border border-emerald-200/80 shadow-[3px_3px_8px_#d1d9e6,-3px_-3px_8px_#ffffff] flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <span className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider block truncate">Day Hike KM</span>
+                <span className="text-sm sm:text-lg font-black text-emerald-700 tabular-nums block mt-0.5 truncate">
+                  {hikeDist.toLocaleString()} km
+                </span>
+              </div>
+              {renderRing(hikePct, '#059669', '#d1fae5', 'text-emerald-900')}
+            </div>
+
+            <div className="p-3 bg-amber-50/70 rounded-2xl border border-amber-200/80 shadow-[3px_3px_8px_#d1d9e6,-3px_-3px_8px_#ffffff] flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <span className="text-[10px] font-bold text-amber-800 uppercase tracking-wider block truncate">Trek KM</span>
+                <span className="text-sm sm:text-lg font-black text-amber-700 tabular-nums block mt-0.5 truncate">
+                  {trekDist.toLocaleString()} km
+                </span>
+              </div>
+              {renderRing(trekPct, '#d97706', '#fde68a', 'text-amber-900')}
+            </div>
           </div>
-          <div className="p-3 bg-emerald-50/70 rounded-2xl border border-emerald-200/80 shadow-[3px_3px_8px_#d1d9e6,-3px_-3px_8px_#ffffff]">
-            <span className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider block">Day Hike KM</span>
-            <span className="text-base sm:text-lg font-black text-emerald-700 block mt-0.5">
-              {currentStats.totalHikeDist?.toLocaleString() || '0'} km
-            </span>
-          </div>
-          <div className="p-3 bg-amber-50/70 rounded-2xl border border-amber-200/80 shadow-[3px_3px_8px_#d1d9e6,-3px_-3px_8px_#ffffff]">
-            <span className="text-[10px] font-bold text-amber-800 uppercase tracking-wider block">Trek KM</span>
-            <span className="text-base sm:text-lg font-black text-amber-700 block mt-0.5">
-              {currentStats.totalTrekDist?.toLocaleString() || '0'} km
-            </span>
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       <div className="w-full pt-1">
         <MonthlyDistanceBarChart
