@@ -156,6 +156,14 @@ export const resolveTrekGuides = (
     return [];
   };
 
+  const hasExplicitTrekAssts = Boolean(
+    trekObj &&
+      (Array.isArray(trekObj.assistant_guides) ||
+        Array.isArray(trekObj.data?.assistantGuides) ||
+        trekObj.assistant_guide !== undefined ||
+        trekObj.data?.assistantGuide !== undefined)
+  );
+
   let parsedAssts: string[] = [];
   if (Array.isArray(trekObj?.assistant_guides) && trekObj.assistant_guides.length > 0) {
     parsedAssts = parseRawAssts(trekObj.assistant_guides);
@@ -165,7 +173,7 @@ export const resolveTrekGuides = (
     parsedAssts = parseRawAssts(trekObj.assistant_guide);
   } else if (trekObj?.data?.assistantGuide && String(trekObj.data.assistantGuide).trim()) {
     parsedAssts = parseRawAssts(trekObj.data.assistantGuide);
-  } else if (regs && regs.length > 0) {
+  } else if (!hasExplicitTrekAssts && regs && regs.length > 0) {
     for (const r of regs) {
       const fromReg = parseRawAssts(r.assistant_guides);
       if (fromReg.length > 0) {

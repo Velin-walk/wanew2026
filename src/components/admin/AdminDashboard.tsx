@@ -1017,6 +1017,22 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
     }, nowIso);
 
     setHikes(nextHikes);
+    if (updatedAssistantGuides !== undefined) {
+      const matchesUpdatedTrek = (r: any) => {
+        const rHNum = String(r.hike_number || '').replace(/^#/, '').trim();
+        const rTrekId = String(r.trek_id || '').trim();
+        return (
+          (cleanTrekId && rTrekId === cleanTrekId) ||
+          (resolvedHNum && rHNum === resolvedHNum)
+        );
+      };
+      setRegistrations((prev) =>
+        prev.map((r) => (matchesUpdatedTrek(r) ? { ...r, assistant_guides: updatedAssistantGuides } : r))
+      );
+      setRawRegistrations((prev) =>
+        prev.map((r) => (matchesUpdatedTrek(r) ? { ...r, assistant_guides: updatedAssistantGuides } : r))
+      );
+    }
     try {
       safeSaveItinerariesCache(nextHikes);
     } catch (_) {}
@@ -2031,6 +2047,24 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
     const next = [savedRecord, ...filteredHikes];
     const deduped = deduplicateHikesList(next);
     setHikes(deduped);
+    if (Array.isArray(savedRecord.data?.assistantGuides)) {
+      const nextAssts = savedRecord.data.assistantGuides;
+      const cleanSavedNum = savedNum.replace(/^#/, '').trim();
+      const matchesSavedTrek = (r: any) => {
+        const rHNum = String(r.hike_number || '').replace(/^#/, '').trim();
+        const rTrekId = String(r.trek_id || '').trim();
+        return (
+          (savedRecord.id && rTrekId === savedRecord.id) ||
+          (cleanSavedNum && cleanSavedNum.toUpperCase() !== 'TBD' && rHNum === cleanSavedNum)
+        );
+      };
+      setRegistrations((prev) =>
+        prev.map((r) => (matchesSavedTrek(r) ? { ...r, assistant_guides: nextAssts } : r))
+      );
+      setRawRegistrations((prev) =>
+        prev.map((r) => (matchesSavedTrek(r) ? { ...r, assistant_guides: nextAssts } : r))
+      );
+    }
     safeSaveItinerariesCache(deduped);
     setEditingHike(savedRecord);
     if (typeof window !== 'undefined') {

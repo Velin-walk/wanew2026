@@ -1043,6 +1043,24 @@ function normalizeAssistantGuidesList(val) {
   return [];
 }
 
+async function syncTrekAssistantGuidesToRegistrations(env, hikeNumber, assistantGuides) {
+  if (!env || !env.DB || !hikeNumber) return;
+  const cleanNum = String(hikeNumber).replace(/^#/, '').trim();
+  if (!cleanNum || cleanNum.toUpperCase() === 'TBD' || cleanNum.toUpperCase() === 'PRIVATE') return;
+  const hashNum = '#' + cleanNum;
+  const asstJson = JSON.stringify(normalizeAssistantGuidesList(assistantGuides));
+  try {
+    await env.DB.prepare(
+      "UPDATE registrations SET assistant_guides = ? WHERE hike_number = ? OR hike_number = ? OR REPLACE(TRIM(hike_number), '#', '') = ?"
+    ).bind(asstJson, cleanNum, hashNum, cleanNum).run();
+  } catch (_) {}
+  try {
+    await env.DB.prepare(
+      "UPDATE bookings_roster SET assistant_guides = ? WHERE hike_number = ? OR hike_number = ? OR REPLACE(TRIM(hike_number), '#', '') = ?"
+    ).bind(asstJson, cleanNum, hashNum, cleanNum).run();
+  } catch (_) {}
+}
+
 let blogsTableEnsured = false;
 async function ensureBlogsTable(env) {
   if (blogsTableEnsured || !env || !env.DB) return;
@@ -2001,6 +2019,22 @@ const worker = {
           console.warn('Error syncing event_executions table, proceeding:', execErr);
         }
 
+        if (
+          body.assistant_guides !== undefined ||
+          body.assistant_guide !== undefined ||
+          body.data?.assistantGuides !== undefined ||
+          body.data?.assistantGuide !== undefined
+        ) {
+          await syncTrekAssistantGuidesToRegistrations(
+            env,
+            row.hike_number || cleanHikeNum,
+            body.assistant_guides ??
+              body.data?.assistantGuides ??
+              body.assistant_guide ??
+              body.data?.assistantGuide
+          );
+        }
+
         const nextExecSnapshot = {
           execution_status: body.data?.execution_status || (body.data?.is_cancelled ? 'Cancelled' : 'Active'),
           is_cancelled: Boolean(body.data?.is_cancelled),
@@ -2272,6 +2306,22 @@ const worker = {
             existing.id || trekId,
             existing.hike_number || hikeNum
           ).run();
+
+          if (
+            body.assistant_guides !== undefined ||
+            body.assistant_guide !== undefined ||
+            dataObj.assistantGuides !== undefined ||
+            dataObj.assistantGuide !== undefined
+          ) {
+            await syncTrekAssistantGuidesToRegistrations(
+              env,
+              hikeNum,
+              body.assistant_guides ??
+                dataObj.assistantGuides ??
+                body.assistant_guide ??
+                dataObj.assistantGuide
+            );
+          }
         } else {
           // Insert new trek
           await env.DB.prepare(`
