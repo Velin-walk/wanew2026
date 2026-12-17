@@ -1960,7 +1960,6 @@ export const InfoPagesModal: React.FC<InfoPagesModalProps> = ({
                       <li>False information, spam, manipulation, hate speech, harassment, abuse, nudity or any unethical, immoral, illegal messages/activity shall be forwarded to relevant authority.</li>
                       <li>By default, taking photos and videos is allowed by/of everyone. If anyone does not want their photo/video taken, pre-inform the organizer.</li>
                       <li>By default, every participant is assumed to be able to walk a minimum of 15 km distance and 1 km climb within 8 hours. You are responsible to complete the trail on your own, on time. We are happy to assist.</li>
-                      <li>Organisers shall not be obligated to take hikers who fail to reach the mentioned destination on time.</li>
                       <li>Any injury or health issue is your own responsibility. We are happy to assist.</li>
                       <li>By default, everyone shall stick to the group. However, leaving the group is allowed by informing the organizer if needed.</li>
                       <li>For any unforeseen situations, judgement of the organiser shall be final.</li>
