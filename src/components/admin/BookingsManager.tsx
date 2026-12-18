@@ -32,6 +32,7 @@ import {
   ArrowDown,
   UserPlus,
   Pencil,
+  Copy,
 } from 'lucide-react';
 import { Trek, BookingFormData } from '../../types';
 import { HikerStats } from '../../types/leaderboard';
@@ -507,6 +508,8 @@ export const BookingsManager: React.FC<BookingsManagerProps> = ({
   }, [initialTrekFilter]);
   const [expandedDetailsId, setExpandedDetailsId] = useState<string | null>(null);
   const [copiedWhatsApp, setCopiedWhatsApp] = useState(false);
+  const [copiedRowPhoneId, setCopiedRowPhoneId] = useState<string | null>(null);
+  const [copiedRowWhatsAppId, setCopiedRowWhatsAppId] = useState<string | null>(null);
   const [viewingAdminVoucherUrl, setViewingAdminVoucherUrl] = useState<string | null>(null);
   const [viewingAdminVoucherReg, setViewingAdminVoucherReg] = useState<AdminRegistration | null>(null);
   const [activeProfileHiker, setActiveProfileHiker] = useState<{ name: string; phone?: string; email?: string } | null>(null);
@@ -2630,18 +2633,58 @@ export const BookingsManager: React.FC<BookingsManagerProps> = ({
                           {isSyntheticGuide ? (
                             <span className="text-[10px] text-[#8B8680]">—</span>
                           ) : (
-                            <label className="inline-flex items-center justify-center cursor-pointer p-1 rounded hover:bg-stone-100 transition-colors" title={`Phone call: ${curPhoneCall ? 'Yes' : 'No'}`}>
-                              <input
-                                type="checkbox"
-                                checked={curPhoneCall}
-                                onChange={(e) => {
-                                  const nextVal = e.target.checked;
-                                  handleRowChange(reg.id, 'phone_call', nextVal);
-                                  onUpdateRegistration(reg.id, { phone_call: nextVal }).catch(() => {});
-                                }}
-                                className="w-4 h-4 rounded border-[#E5E1DB] text-[#7ABA42] focus:ring-[#7ABA42] cursor-pointer"
-                              />
-                            </label>
+                            <div className="inline-flex items-center justify-center gap-1">
+                              {(() => {
+                                const primaryPhone = String(reg.phone || '').trim();
+                                const isCopied = copiedRowPhoneId === reg.id;
+                                return (
+                                  <button
+                                    type="button"
+                                    disabled={!primaryPhone}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      if (!primaryPhone) return;
+                                      navigator.clipboard.writeText(primaryPhone);
+                                      setCopiedRowPhoneId(reg.id);
+                                      setTimeout(() => {
+                                        setCopiedRowPhoneId((prev) => (prev === reg.id ? null : prev));
+                                      }, 1500);
+                                    }}
+                                    className={`p-1 rounded transition-colors ${
+                                      primaryPhone
+                                        ? 'text-[#6B655F] hover:text-[#1F1F1F] hover:bg-stone-100 cursor-pointer'
+                                        : 'text-stone-300 cursor-not-allowed'
+                                    }`}
+                                    title={
+                                      primaryPhone
+                                        ? isCopied
+                                          ? `Copied: ${primaryPhone}`
+                                          : `Copy phone number (${primaryPhone})`
+                                        : 'No phone number'
+                                    }
+                                    aria-label={primaryPhone ? `Copy phone number ${primaryPhone}` : 'No phone number'}
+                                  >
+                                    {isCopied ? (
+                                      <Check className="w-3.5 h-3.5 text-[#7ABA42]" />
+                                    ) : (
+                                      <Copy className="w-3.5 h-3.5" />
+                                    )}
+                                  </button>
+                                );
+                              })()}
+                              <label className="inline-flex items-center justify-center cursor-pointer p-1 rounded hover:bg-stone-100 transition-colors" title={`Phone call: ${curPhoneCall ? 'Yes' : 'No'}`}>
+                                <input
+                                  type="checkbox"
+                                  checked={curPhoneCall}
+                                  onChange={(e) => {
+                                    const nextVal = e.target.checked;
+                                    handleRowChange(reg.id, 'phone_call', nextVal);
+                                    onUpdateRegistration(reg.id, { phone_call: nextVal }).catch(() => {});
+                                  }}
+                                  className="w-4 h-4 rounded border-[#E5E1DB] text-[#7ABA42] focus:ring-[#7ABA42] cursor-pointer"
+                                />
+                              </label>
+                            </div>
                           )}
                         </td>
 
@@ -2650,18 +2693,58 @@ export const BookingsManager: React.FC<BookingsManagerProps> = ({
                           {isSyntheticGuide ? (
                             <span className="text-[10px] text-[#8B8680]">—</span>
                           ) : (
-                            <label className="inline-flex items-center justify-center cursor-pointer p-1 rounded hover:bg-stone-100 transition-colors" title={`WhatsApp Group: ${curWhatsAppGroup ? 'Yes' : 'No'}`}>
-                              <input
-                                type="checkbox"
-                                checked={curWhatsAppGroup}
-                                onChange={(e) => {
-                                  const nextVal = e.target.checked;
-                                  handleRowChange(reg.id, 'whatsapp_group', nextVal);
-                                  onUpdateRegistration(reg.id, { whatsapp_group: nextVal }).catch(() => {});
-                                }}
-                                className="w-4 h-4 rounded border-[#E5E1DB] text-[#7ABA42] focus:ring-[#7ABA42] cursor-pointer"
-                              />
-                            </label>
+                            <div className="inline-flex items-center justify-center gap-1">
+                              {(() => {
+                                const whatsappNumber = String(reg.whatsapp || reg.whatsapp_number || reg.phone || '').trim();
+                                const isCopied = copiedRowWhatsAppId === reg.id;
+                                return (
+                                  <button
+                                    type="button"
+                                    disabled={!whatsappNumber}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      if (!whatsappNumber) return;
+                                      navigator.clipboard.writeText(whatsappNumber);
+                                      setCopiedRowWhatsAppId(reg.id);
+                                      setTimeout(() => {
+                                        setCopiedRowWhatsAppId((prev) => (prev === reg.id ? null : prev));
+                                      }, 1500);
+                                    }}
+                                    className={`p-1 rounded transition-colors ${
+                                      whatsappNumber
+                                        ? 'text-[#6B655F] hover:text-[#1F1F1F] hover:bg-stone-100 cursor-pointer'
+                                        : 'text-stone-300 cursor-not-allowed'
+                                    }`}
+                                    title={
+                                      whatsappNumber
+                                        ? isCopied
+                                          ? `Copied: ${whatsappNumber}`
+                                          : `Copy WhatsApp number (${whatsappNumber})`
+                                        : 'No WhatsApp number'
+                                    }
+                                    aria-label={whatsappNumber ? `Copy WhatsApp number ${whatsappNumber}` : 'No WhatsApp number'}
+                                  >
+                                    {isCopied ? (
+                                      <Check className="w-3.5 h-3.5 text-[#7ABA42]" />
+                                    ) : (
+                                      <Copy className="w-3.5 h-3.5" />
+                                    )}
+                                  </button>
+                                );
+                              })()}
+                              <label className="inline-flex items-center justify-center cursor-pointer p-1 rounded hover:bg-stone-100 transition-colors" title={`WhatsApp Group: ${curWhatsAppGroup ? 'Yes' : 'No'}`}>
+                                <input
+                                  type="checkbox"
+                                  checked={curWhatsAppGroup}
+                                  onChange={(e) => {
+                                    const nextVal = e.target.checked;
+                                    handleRowChange(reg.id, 'whatsapp_group', nextVal);
+                                    onUpdateRegistration(reg.id, { whatsapp_group: nextVal }).catch(() => {});
+                                  }}
+                                  className="w-4 h-4 rounded border-[#E5E1DB] text-[#7ABA42] focus:ring-[#7ABA42] cursor-pointer"
+                                />
+                              </label>
+                            </div>
                           )}
                         </td>
 

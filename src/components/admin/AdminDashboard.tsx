@@ -464,13 +464,60 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
     }
   }, [activeTab, systemSubTab]);
 
+  const fetchRosterCheckmarkMap = async (): Promise<
+    Record<string, { phone_call?: boolean; whatsapp_group?: boolean }>
+  > => {
+    const map: Record<string, { phone_call?: boolean; whatsapp_group?: boolean }> = {};
+    try {
+      const limit = 200;
+      const maxPages = 10;
+      for (let page = 0; page < maxPages; page++) {
+        const offset = page * limit;
+        const res = await apiFetch(
+          `admin/logs?action=ROSTER_CHECKMARK&limit=${limit}&offset=${offset}`,
+          { forceFresh: true }
+        );
+        if (!res.ok) break;
+        const json = await res.json().catch(() => null);
+        const rows: any[] = Array.isArray(json?.data) ? json.data : [];
+        for (const row of rows) {
+          let meta: any = null;
+          try {
+            meta =
+              typeof row.metadata_json === 'string'
+                ? JSON.parse(row.metadata_json)
+                : row.metadata_json;
+          } catch {
+            meta = null;
+          }
+          const regId = meta?.registration_id !== undefined ? String(meta.registration_id).trim() : '';
+          if (!regId || map[regId]) continue;
+          map[regId] = {
+            ...(meta.phone_call !== undefined ? { phone_call: Boolean(meta.phone_call) } : {}),
+            ...(meta.whatsapp_group !== undefined ? { whatsapp_group: Boolean(meta.whatsapp_group) } : {}),
+          };
+        }
+        const total = Number(json?.total || 0);
+        if (rows.length < limit || offset + rows.length >= total) break;
+      }
+    } catch (err) {
+      console.warn('Failed to fetch roster checkmark logs:', err);
+    }
+    return map;
+  };
+
   const fetchRegistrations = async () => {
     setLoadingRegistrations(true);
     let loaded: AdminRegistration[] = [];
+    let checkmarkMap: Record<string, { phone_call?: boolean; whatsapp_group?: boolean }> = {};
 
-    // 1. Try Cloudflare Worker API
+    // 1. Try Cloudflare Worker API (registrations + shared ROSTER_CHECKMARK logs in parallel)
     try {
-      const res = await apiFetch('registrations?limit=2000', { forceFresh: true });
+      const [res, fetchedCheckmarks] = await Promise.all([
+        apiFetch('registrations?limit=2000', { forceFresh: true }),
+        fetchRosterCheckmarkMap(),
+      ]);
+      checkmarkMap = fetchedCheckmarks;
       if (res.ok) {
         const json = await res.json();
         const items = Array.isArray(json) ? json : json?.data;
@@ -636,6 +683,14 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
       }
     } catch (_) {}
 
+    // Apply shared server ROSTER_CHECKMARK state on top so all admins see the latest shared ticks
+    if (Object.keys(checkmarkMap).length > 0) {
+      loaded = loaded.map((r) => {
+        const sharedTicks = checkmarkMap[String(r.id)];
+        return sharedTicks ? { ...r, ...sharedTicks } : r;
+      });
+    }
+
     setRegistrations(loaded);
     if (rawRegistrations.length === 0 && loaded.length > 0) {
       setRawRegistrations(loaded);
@@ -755,6 +810,47 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
       });
     } catch (err) {
       console.warn('API update registration fallback:', err);
+    }
+
+    // 2b. Persist shared phone_call / whatsapp_group tickmarks via /admin/logs
+    if (updates.phone_call !== undefined || updates.whatsapp_group !== undefined) {
+      const existingReg = registrations.find((r) => String(r.id) === String(id));
+      const phoneCallChanged =
+        updates.phone_call !== undefined &&
+        (!existingReg || Boolean(existingReg.phone_call) !== Boolean(updates.phone_call));
+      const whatsappGroupChanged =
+        updates.whatsapp_group !== undefined &&
+        (!existingReg || Boolean(existingReg.whatsapp_group) !== Boolean(updates.whatsapp_group));
+
+      if (phoneCallChanged || whatsappGroupChanged) {
+        const resolvedPhoneCall =
+          updates.phone_call !== undefined ? Boolean(updates.phone_call) : Boolean(existingReg?.phone_call);
+        const resolvedWhatsappGroup =
+          updates.whatsapp_group !== undefined ? Boolean(updates.whatsapp_group) : Boolean(existingReg?.whatsapp_group);
+
+        const parts: string[] = [];
+        if (phoneCallChanged) parts.push(`Phone Call: ${resolvedPhoneCall ? 'Yes' : 'No'}`);
+        if (whatsappGroupChanged) parts.push(`WhatsApp Group: ${resolvedWhatsappGroup ? 'Yes' : 'No'}`);
+        const hikerLabel = existingReg?.full_name || updates.full_name || `Reg #${id}`;
+
+        try {
+          await apiFetch('admin/logs', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              actionType: 'ROSTER_CHECKMARK',
+              description: `Updated roster checkmarks for '${hikerLabel}' (${parts.join(', ')})`,
+              metadata: {
+                registration_id: String(id),
+                phone_call: resolvedPhoneCall,
+                whatsapp_group: resolvedWhatsappGroup,
+              },
+            }),
+          });
+        } catch (err) {
+          console.warn('Failed to persist roster checkmark log:', err);
+        }
+      }
     }
 
     setRegistrations((prev) =>
