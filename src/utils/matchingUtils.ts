@@ -333,3 +333,164 @@ export const findLeaderboardHikerByName = <T extends { n?: string; d?: number }>
 
   return null;
 };
+
+export interface LeaderboardHikerLookup<T = any> {
+  phoneMap: Map<string, T>;
+  nameMap: Map<string, T>;
+  maxCompletedHikeNum: number;
+}
+
+export const buildLeaderboardHikerLookup = <
+  T extends {
+    n?: string;
+    c?: number;
+    phone?: string;
+    p?: string;
+    hikes?: Array<{ no?: string | number; name?: string; date?: string }>;
+  }
+>(
+  hikers: T[]
+): LeaderboardHikerLookup<T> => {
+  const phoneMap = new Map<string, T>();
+  const nameMap = new Map<string, T>();
+  let maxCompletedHikeNum = 0;
+
+  const getCount = (h: T) =>
+    Number(h.c || (Array.isArray(h.hikes) ? h.hikes.length : 0)) || 0;
+
+  hikers.forEach((h) => {
+    const count = getCount(h);
+    if (count <= 0) return;
+
+    if (Array.isArray(h.hikes)) {
+      h.hikes.forEach((ev) => {
+        const n = Number(extractHikeNumber({ no: ev?.no }));
+        if (Number.isFinite(n) && n > maxCompletedHikeNum) {
+          maxCompletedHikeNum = n;
+        }
+      });
+    }
+
+    const rawPhone = String(h.phone || h.p || '').replace(/[^0-9]/g, '');
+    if (rawPhone.length >= 7) {
+      const prevFull = phoneMap.get(rawPhone);
+      if (!prevFull || count > getCount(prevFull)) {
+        phoneMap.set(rawPhone, h);
+      }
+      if (rawPhone.length > 10) {
+        const last10 = rawPhone.slice(-10);
+        const prevLast10 = phoneMap.get(last10);
+        if (!prevLast10 || count > getCount(prevLast10)) {
+          phoneMap.set(last10, h);
+        }
+      }
+    }
+
+    const cleanName = String(h.n || '').toLowerCase().trim();
+    if (cleanName.length >= 3) {
+      const prevName = nameMap.get(cleanName);
+      if (!prevName || count > getCount(prevName)) {
+        nameMap.set(cleanName, h);
+      }
+    }
+  });
+
+  return { phoneMap, nameMap, maxCompletedHikeNum };
+};
+
+export const resolveHikerTotalHikesCount = <
+  T extends {
+    n?: string;
+    d?: number;
+    c?: number;
+    phone?: string;
+    p?: string;
+    hikes?: Array<{ no?: string | number; name?: string; date?: string }>;
+  }
+>(
+  phone: string,
+  name: string,
+  lookup: LeaderboardHikerLookup<T>,
+  leaderboardHikers: T[],
+  hikerPastHikesMap: Map<string, Set<string>>
+): number => {
+  const cleanPh = cleanPhoneDigits(phone);
+  const last10 = normalizePhoneLast10(phone);
+  const cleanName = (name || '').toLowerCase().trim();
+
+  let matchedLb: T | null = null;
+
+  if (cleanPh.length >= 7) {
+    if (lookup.phoneMap.has(cleanPh)) {
+      matchedLb = lookup.phoneMap.get(cleanPh)!;
+    } else if (last10.length >= 7 && lookup.phoneMap.has(last10)) {
+      matchedLb = lookup.phoneMap.get(last10)!;
+    } else {
+      for (const [key, hiker] of lookup.phoneMap.entries()) {
+        if (matchesPhone(cleanPh, key)) {
+          matchedLb = hiker;
+          break;
+        }
+      }
+    }
+  }
+
+  if (!matchedLb && cleanName && lookup.nameMap.has(cleanName)) {
+    matchedLb = lookup.nameMap.get(cleanName)!;
+  }
+
+  if (!matchedLb) {
+    matchedLb = findLeaderboardHikerByName(name, leaderboardHikers);
+  }
+
+  const nameKey = `name:${cleanName}`;
+  const regKeys =
+    last10.length >= 7 && hikerPastHikesMap.has(last10)
+      ? hikerPastHikesMap.get(last10)!
+      : cleanName && hikerPastHikesMap.has(nameKey)
+      ? hikerPastHikesMap.get(nameKey)!
+      : null;
+
+  if (matchedLb) {
+    const lbCount =
+      Number(matchedLb.c || (Array.isArray(matchedLb.hikes) ? matchedLb.hikes.length : 0)) || 0;
+    if (lbCount > 0) {
+      if (!regKeys || regKeys.size === 0) return lbCount;
+
+      if (Array.isArray(matchedLb.hikes) && matchedLb.hikes.length > 0) {
+        const lbEventKeys = new Set<string>();
+        matchedLb.hikes.forEach((ev) => {
+          const evKey = getRegistrationEventKey({
+            hike_number: ev?.no,
+            trek_name: ev?.name,
+            trek_date: ev?.date,
+          });
+          if (evKey) lbEventKeys.add(evKey);
+        });
+        let extraCount = 0;
+        regKeys.forEach((rk) => {
+          if (!lbEventKeys.has(rk)) extraCount++;
+        });
+        return lbCount + extraCount;
+      }
+
+      if (lookup.maxCompletedHikeNum > 0) {
+        let extraCount = 0;
+        regKeys.forEach((rk) => {
+          const m = rk.match(/^hike:(\d+)$/);
+          if (m && parseInt(m[1], 10) > lookup.maxCompletedHikeNum) {
+            extraCount++;
+          }
+        });
+        return lbCount + extraCount;
+      }
+
+      return lbCount;
+    }
+  }
+
+  if (regKeys && regKeys.size > 0) {
+    return regKeys.size;
+  }
+  return 1;
+};

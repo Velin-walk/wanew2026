@@ -55,6 +55,8 @@ import {
   guideNamesMatch,
   matchesPhone,
   normalizePhoneLast10,
+  buildLeaderboardHikerLookup,
+  resolveHikerTotalHikesCount,
 } from '../../utils/matchingUtils';
 
 interface CoordinatorHubProps {
@@ -675,31 +677,10 @@ export const CoordinatorHub: React.FC<CoordinatorHubProps> = ({
   }, [trekRegistrations]);
 
   // Lifetime Leaderboard Phone & Name Map
-  const leaderboardPhoneMap = useMemo(() => {
-    const phoneMap = new Map<string, number>();
-    const nameMap = new Map<string, number>();
-
-    leaderboardHikers.forEach((h) => {
-      const rawPhone = (h.phone || h.p || '').replace(/[^0-9]/g, '');
-      const count = Number(h.c || (Array.isArray(h.hikes) ? h.hikes.length : 0)) || 0;
-      if (count <= 0) return;
-
-      if (rawPhone.length >= 7) {
-        phoneMap.set(rawPhone, Math.max(phoneMap.get(rawPhone) || 0, count));
-        if (rawPhone.length > 10) {
-          const last10 = rawPhone.slice(-10);
-          phoneMap.set(last10, Math.max(phoneMap.get(last10) || 0, count));
-        }
-      }
-
-      const cleanName = (h.n || '').toLowerCase().trim();
-      if (cleanName.length >= 3) {
-        nameMap.set(cleanName, Math.max(nameMap.get(cleanName) || 0, count));
-      }
-    });
-
-    return { phoneMap, nameMap };
-  }, [leaderboardHikers]);
+  const leaderboardPhoneMap = useMemo(
+    () => buildLeaderboardHikerLookup(leaderboardHikers),
+    [leaderboardHikers]
+  );
 
   // Lifetime Hike Count Map from local registrations (unique events only, excluding duplicate/cancelled applications)
   const hikerPastHikesMap = useMemo(() => {
@@ -727,48 +708,8 @@ export const CoordinatorHub: React.FC<CoordinatorHubProps> = ({
     return map;
   }, [registrations]);
 
-  const getHikerPastCount = (phone: string, name: string): number => {
-    const cleanPh = cleanPhoneDigits(phone);
-    const last10 = normalizePhoneLast10(phone);
-    const cleanName = (name || '').toLowerCase().trim();
-
-    // 1. Primary: Match by phone number in Leaderboard (lifetime master data)
-    if (cleanPh.length >= 7) {
-      if (leaderboardPhoneMap.phoneMap.has(cleanPh)) {
-        return leaderboardPhoneMap.phoneMap.get(cleanPh)!;
-      }
-      if (last10.length >= 7 && leaderboardPhoneMap.phoneMap.has(last10)) {
-        return leaderboardPhoneMap.phoneMap.get(last10)!;
-      }
-      for (const [key, count] of leaderboardPhoneMap.phoneMap.entries()) {
-        if (matchesPhone(cleanPh, key)) {
-          return count;
-        }
-      }
-    }
-
-    // 2. Secondary: Match by exact name in Leaderboard
-    if (cleanName && leaderboardPhoneMap.nameMap.has(cleanName)) {
-      return leaderboardPhoneMap.nameMap.get(cleanName)!;
-    }
-
-    // 2b. Fuzzy/guide-name match in Leaderboard (handles phonetic variants & single-word guide names)
-    const fuzzyLb = findLeaderboardHikerByName(name, leaderboardHikers);
-    if (fuzzyLb) {
-      const fuzzyCount = Number(fuzzyLb.c || (Array.isArray(fuzzyLb.hikes) ? fuzzyLb.hikes.length : 0)) || 0;
-      if (fuzzyCount > 0) return fuzzyCount;
-    }
-
-    // 3. Fallback: Local registrations unique event count (normalized phone key)
-    const nameKey = `name:${cleanName}`;
-    if (last10.length >= 7 && hikerPastHikesMap.has(last10)) {
-      return hikerPastHikesMap.get(last10)?.size || 1;
-    }
-    if (nameKey && hikerPastHikesMap.has(nameKey)) {
-      return hikerPastHikesMap.get(nameKey)?.size || 1;
-    }
-    return 1;
-  };
+  const getHikerPastCount = (phone: string, name: string): number =>
+    resolveHikerTotalHikesCount(phone, name, leaderboardPhoneMap, leaderboardHikers, hikerPastHikesMap);
 
   const getUpdatesDisplay = (r: CoordinatorRow): string => {
     const adminNote = (r.admin_notes || '').trim();
