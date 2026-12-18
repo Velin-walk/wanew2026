@@ -496,8 +496,11 @@ export const BookingsManager: React.FC<BookingsManagerProps> = ({
     }
   };
 
+  const hasAutoSelectedDefaultTrek = useRef(false);
+
   React.useEffect(() => {
-    if (initialTrekFilter) {
+    if (initialTrekFilter && initialTrekFilter !== 'all') {
+      hasAutoSelectedDefaultTrek.current = true;
       setSelectedTrekFilter(initialTrekFilter);
       if (initialTrekFilter === 'PRIVATE') {
         setBookingTypeFilter('private');
@@ -567,6 +570,33 @@ export const BookingsManager: React.FC<BookingsManagerProps> = ({
         return getHikeNum(b) - getHikeNum(a);
       });
   }, [treks, oneMonthAgoMs]);
+
+  React.useEffect(() => {
+    if (hasAutoSelectedDefaultTrek.current) return;
+    if (initialTrekFilter && initialTrekFilter !== 'all') return;
+    if (upcomingTreks.length === 0) return;
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const todayMs = today.getTime();
+
+    const defaultTrek =
+      upcomingTreks.find((t) => {
+        const dt = parseTrekDate(t.date);
+        return dt !== null && dt.getTime() >= todayMs && !(t as any).is_cancelled;
+      }) ||
+      upcomingTreks.find((t) => {
+        const dt = parseTrekDate(t.date);
+        return dt !== null && dt.getTime() >= todayMs;
+      }) ||
+      upcomingTreks[0];
+
+    const filterKey = defaultTrek?.id || defaultTrek?.hike_number;
+    if (filterKey) {
+      hasAutoSelectedDefaultTrek.current = true;
+      setSelectedTrekFilter(filterKey);
+    }
+  }, [upcomingTreks, initialTrekFilter]);
 
   const isRegistrationInRecentOrUpcoming = React.useCallback(
     (reg: AdminRegistration): boolean => {
@@ -1586,42 +1616,50 @@ export const BookingsManager: React.FC<BookingsManagerProps> = ({
     <div className="w-full space-y-6">
       {/* Top Banner & Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="bg-white p-4 rounded-2xl border border-[#E5E1DB] shadow-2xs">
+        <div className="bg-white px-3.5 py-2.5 rounded-2xl border border-[#E5E1DB] shadow-2xs">
           <div className="flex items-center justify-between text-[#8B8680] text-xs font-semibold mb-1">
-            <span>Total Applications</span>
-            <Users className="w-4 h-4 text-[#E08828]" />
+            <span className="truncate">Total Applications</span>
+            <Users className="w-4 h-4 text-[#E08828] shrink-0" />
           </div>
-          <div className="text-2xl font-black text-[#1F1F1F]">{registrations.length}</div>
-          <div className="text-[11px] text-[#8B8680] mt-0.5">
-            {publicCount} public • <span className="font-bold text-purple-700">{privateCount} private</span>
+          <div className="flex items-baseline justify-between gap-2 min-w-0">
+            <div className="text-xl font-black text-[#1F1F1F] shrink-0">{registrations.length}</div>
+            <div className="text-[11px] text-[#8B8680] truncate">
+              {publicCount} public • <span className="font-bold text-purple-700">{privateCount} private</span>
+            </div>
           </div>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-[#E5E1DB] shadow-2xs">
+        <div className="bg-white px-3.5 py-2.5 rounded-2xl border border-[#E5E1DB] shadow-2xs">
           <div className="flex items-center justify-between text-xs font-semibold text-emerald-700 mb-1">
-            <span>Total Paid Cash</span>
-            <DollarSign className="w-4 h-4 text-emerald-600" />
+            <span className="truncate">Total Paid Cash</span>
+            <DollarSign className="w-4 h-4 text-emerald-600 shrink-0" />
           </div>
-          <div className="text-2xl font-black text-emerald-950">NPR {totalPaidCash.toLocaleString()}</div>
-          <div className="text-[11px] text-emerald-700 mt-0.5">Collected from hikers</div>
+          <div className="flex items-baseline justify-between gap-2 min-w-0">
+            <div className="text-xl font-black text-emerald-950 shrink-0">NPR {totalPaidCash.toLocaleString()}</div>
+            <div className="text-[11px] text-emerald-700 truncate">Collected from hikers</div>
+          </div>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-[#E5E1DB] shadow-2xs">
+        <div className="bg-white px-3.5 py-2.5 rounded-2xl border border-[#E5E1DB] shadow-2xs">
           <div className="flex items-center justify-between text-xs font-semibold text-amber-700 mb-1">
-            <span>Total Due Balance</span>
-            <CreditCard className="w-4 h-4 text-amber-500" />
+            <span className="truncate">Total Due Balance</span>
+            <CreditCard className="w-4 h-4 text-amber-500 shrink-0" />
           </div>
-          <div className="text-2xl font-black text-amber-950">NPR {totalDueBalance.toLocaleString()}</div>
-          <div className="text-[11px] text-amber-700 mt-0.5">Pending collection</div>
+          <div className="flex items-baseline justify-between gap-2 min-w-0">
+            <div className="text-xl font-black text-amber-950 shrink-0">NPR {totalDueBalance.toLocaleString()}</div>
+            <div className="text-[11px] text-amber-700 truncate">Pending collection</div>
+          </div>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-purple-200 bg-linear-to-br from-purple-50/40 to-white shadow-2xs">
+        <div className="bg-white px-3.5 py-2.5 rounded-2xl border border-purple-200 bg-linear-to-br from-purple-50/40 to-white shadow-2xs">
           <div className="flex items-center justify-between text-xs font-semibold text-purple-800 mb-1">
-            <span>Private Requests</span>
-            <Sparkles className="w-4 h-4 text-purple-600" />
+            <span className="truncate">Private Requests</span>
+            <Sparkles className="w-4 h-4 text-purple-600 shrink-0" />
           </div>
-          <div className="text-2xl font-black text-purple-950">{privateCount}</div>
-          <div className="text-[11px] text-purple-700 mt-0.5">Custom bespoke treks</div>
+          <div className="flex items-baseline justify-between gap-2 min-w-0">
+            <div className="text-xl font-black text-purple-950 shrink-0">{privateCount}</div>
+            <div className="text-[11px] text-purple-700 truncate">Custom bespoke treks</div>
+          </div>
         </div>
       </div>
 
