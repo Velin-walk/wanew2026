@@ -20,6 +20,74 @@ service cloud.firestore {
       allow read, create: if request.auth != null;
     }
 
+    // Helpers for hardened Stock Itinerary Library
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isStockAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        (
+          request.auth.token.email.lower() in [
+            'walknepalwalk@gmail.com',
+            'velinrai.vr@gmail.com',
+            'thingbiraj77@gmail.com',
+            'business.seekscape@gmail.com',
+            'salinatmg.npl@gmail.com',
+            'wanewasalina@gmail.com',
+            'sundargurung110@gmail.com'
+          ] ||
+          (
+            exists(/databases/$(database)/documents/pwa_metrics/admin_roles) &&
+            get(/databases/$(database)/documents/pwa_metrics/admin_roles).data.fullAdmins is list &&
+            request.auth.token.email.lower() in get(/databases/$(database)/documents/pwa_metrics/admin_roles).data.fullAdmins
+          )
+        );
+    }
+
+    function isValidStockItem(data, stockId) {
+      return data.keys().hasAll([
+          'id', 'sourceHikeId', 'hikeNumber', 'title', 'category',
+          'status', 'createdAt', 'updatedAt', 'addedBy', 'addedByEmail',
+          'addedAt', 'data'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'sourceHikeId', 'hikeNumber', 'title', 'category',
+          'status', 'createdAt', 'updatedAt', 'addedBy', 'addedByEmail',
+          'addedAt', 'data'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == stockId &&
+        data.sourceHikeId is string && data.sourceHikeId.size() <= 128 &&
+        data.hikeNumber is string && data.hikeNumber.size() <= 64 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 256 &&
+        data.category is string && data.category.size() <= 128 &&
+        data.status is string && data.status.size() <= 32 &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() <= 64 &&
+        data.addedBy is string && data.addedBy == request.auth.uid &&
+        data.addedByEmail is string && data.addedByEmail.size() <= 256 &&
+        data.addedAt is timestamp && data.addedAt == request.time &&
+        data.data is map;
+    }
+
+    // Reusable Stock Itinerary Library (Admin-only snapshots)
+    match /itinerary_stock/{stockId} {
+      allow list: if isStockAdmin();
+      allow get: if isSignedIn() && isValidId(stockId) && isStockAdmin();
+      allow create: if isSignedIn() &&
+        isValidId(stockId) &&
+        isValidStockItem(request.resource.data, stockId) &&
+        isStockAdmin();
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(stockId) && isStockAdmin();
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

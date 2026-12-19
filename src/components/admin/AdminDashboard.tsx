@@ -1839,9 +1839,9 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
     return computeNextHikeNumber([...hikes, ...serverHikes], extraNums);
   };
 
-  const handleCloneHike = async (hikeId: string, openInEditor = false) => {
+  const handleCloneHike = async (hikeId: string, openInEditor = false, sourceOverride?: SavedHikeRecord) => {
     try {
-      const source = hikes.find((h) => h.id === hikeId);
+      const source = sourceOverride || hikes.find((h) => h.id === hikeId);
       if (!source) return;
 
       const randomSuffix = Math.random().toString(36).substring(2, 8);

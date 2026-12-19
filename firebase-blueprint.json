@@ -200,6 +200,39 @@
         "createdAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["text", "senderEmail", "senderName", "timestamp"]
+    },
+    "itinerary_stock": {
+      "title": "Stock Itinerary",
+      "description": "Saved reusable hike/trek itinerary snapshot fetched as-is for future reuse",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sourceHikeId": { "type": "string", "maxLength": 128 },
+        "hikeNumber": { "type": "string", "maxLength": 64 },
+        "title": { "type": "string", "maxLength": 256 },
+        "category": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "addedBy": { "type": "string", "maxLength": 128 },
+        "addedByEmail": { "type": "string", "maxLength": 256 },
+        "addedAt": { "type": "string", "format": "date-time" },
+        "data": { "type": "object", "description": "Full TrekItineraryData snapshot stored as a native map" }
+      },
+      "required": [
+        "id",
+        "sourceHikeId",
+        "hikeNumber",
+        "title",
+        "category",
+        "status",
+        "createdAt",
+        "updatedAt",
+        "addedBy",
+        "addedByEmail",
+        "addedAt",
+        "data"
+      ]
     }
   },
   "firestore": {
@@ -250,6 +283,10 @@
     "/coordinator_chats/{messageId}": {
       "schema": { "$ref": "#/entities/coordinator_chat" },
       "description": "Internal real-time messages between coordinators and admins"
+    },
+    "/itinerary_stock/{stockId}": {
+      "schema": { "$ref": "#/entities/itinerary_stock" },
+      "description": "Reusable stock library of saved trek itineraries fetched as-is"
     }
   }
 }
