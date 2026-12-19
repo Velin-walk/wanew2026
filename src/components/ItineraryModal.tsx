@@ -348,6 +348,10 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
   const isCustom = isCustomTrek(trek);
   const hidePriceTiersForEnquiry = isMultiDay && !(isCustom && dbData?.priceTiers && dbData.priceTiers.length > 0);
   const whatsappEnquiryUrl = getWhatsAppPriceEnquiryUrl(trek);
+  const rawWhatsappGroupLink = String(
+    trek.whatsapp_link || dbData?.whatsappLink || (rawCustomData as any)?.whatsapp_link || ''
+  ).trim();
+  const whatsappGroupLink = /^https?:\/\//i.test(rawWhatsappGroupLink) ? rawWhatsappGroupLink : '';
   const formattedPrice = formatPrice(trek.price);
   const execStatus = trek.data?.execution_status;
   const isCancelled = Boolean(trek.is_cancelled || trek.data?.is_cancelled || execStatus === 'Cancelled');
@@ -838,6 +842,18 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
               </p>
             )}
           </section>
+
+          {whatsappGroupLink && (
+            <a
+              href={whatsappGroupLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-center gap-2 p-3.5 bg-[#25D366]/10 hover:bg-[#25D366] text-[#128C7E] hover:text-white border border-[#25D366]/30 rounded-2xl transition-all font-bold text-xs shadow-2xs"
+            >
+              <MessageCircle className="w-4 h-4" />
+              <span>Join WhatsApp Group</span>
+            </a>
+          )}
 
           {/* SECTION 2: ADVENTURE SCHEDULE & TRAIL MAP */}
           <section id="section-schedule" className="bg-white rounded-2xl p-5 sm:p-6 border border-[#E5E1DB] shadow-xs space-y-4">
