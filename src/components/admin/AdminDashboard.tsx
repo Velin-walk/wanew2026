@@ -90,6 +90,8 @@ import {
   isCoordinatorEmail,
   getAdminDeviceMetadata,
   hasValidHikeNumber,
+  isDraftHikeNumberKey,
+  toDraftHikeNumberKey,
   computeNextHikeNumber,
   isHikeCompleted,
 } from '../../adminUtils';
@@ -1306,9 +1308,15 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
     const status: 'draft' | 'published' | 'archived' =
       rawStatus === 'draft' ? 'draft' : rawStatus === 'archived' ? 'archived' : 'published';
 
-    const hNum = (t.hike_number && t.hike_number !== 'TBD')
-      ? t.hike_number
-      : (d.hikeNumber && d.hikeNumber !== 'TBD' ? d.hikeNumber : (t.hike_number || d.hikeNumber || parsedJson.hikeNumber || ''));
+    const rawServerHNum = String(t.hike_number || '').trim();
+    const rawDataHNum = String(d.hikeNumber || '').trim();
+    const serverIsDraftKey = isDraftHikeNumberKey(rawServerHNum);
+    const dataIsDraftKey = isDraftHikeNumberKey(rawDataHNum);
+    const hNum = (rawServerHNum && rawServerHNum !== 'TBD' && !serverIsDraftKey)
+      ? rawServerHNum
+      : (rawDataHNum && rawDataHNum !== 'TBD' && !dataIsDraftKey
+          ? rawDataHNum
+          : (serverIsDraftKey ? 'TBD' : (t.hike_number || d.hikeNumber || parsedJson.hikeNumber || '')));
 
     const maxCap = Number(
       (t.exec_capacity && Number(t.exec_capacity) > 0 ? t.exec_capacity : null) ||
@@ -1639,6 +1647,9 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             id: unsynced.id,
+            hike_number: hasValidHikeNumber(unsynced.hikeNumber)
+              ? unsynced.hikeNumber
+              : toDraftHikeNumberKey(unsynced.id),
             data: unsynced.data,
             status: unsynced.status,
             authorEmail: unsynced.authorEmail || currentUserEmail || 'walknepalwalk@gmail.com',
@@ -1875,7 +1886,7 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             id: cloned.id,
-            hike_number: 'TBD',
+            hike_number: toDraftHikeNumberKey(cloned.id),
             title: cloned.title,
             category: cloned.category,
             status: 'draft',
@@ -1893,8 +1904,12 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
         });
         if (res.ok) {
           setServerHikeIds((prev) => Array.from(new Set([...prev, cloned.id])));
+        } else {
+          console.warn('Failed to save cloned draft to server:', res.status);
         }
-      } catch (_) {}
+      } catch (cloneErr) {
+        console.warn('Failed to save cloned draft to server:', cloneErr);
+      }
 
       clearApiCache('admin/itineraries');
       clearApiCache('treks');
@@ -2094,7 +2109,9 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               id: rec.id,
-              hike_number: rec.hikeNumber || 'TBD',
+              hike_number: hasValidHikeNumber(rec.hikeNumber)
+                ? rec.hikeNumber
+                : toDraftHikeNumberKey(rec.id),
               title: rec.title,
               category: rec.category,
               status: newStatus,

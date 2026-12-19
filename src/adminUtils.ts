@@ -490,6 +490,27 @@ export const hasValidHikeNumber = (val?: string | number | null): boolean => {
   return extractNumericHikeNumber(val) !== null;
 };
 
+export const isDraftHikeNumberKey = (val?: string | number | null): boolean => {
+  if (val === undefined || val === null) return false;
+  return /^DRAFT-[A-Z]+$/.test(String(val).trim());
+};
+
+/**
+ * Deterministic, unique, digit-free primary key for unnumbered drafts stored in
+ * D1 (`treks.hike_number PRIMARY KEY`). Bijective nibble encoding (A-P) prevents
+ * collisions across draft/copy/clone IDs while staying invisible to numeric parsers.
+ */
+export const toDraftHikeNumberKey = (id: string): string => {
+  const raw = String(id || 'draft').trim();
+  let encoded = '';
+  for (let i = 0; i < raw.length; i++) {
+    const code = raw.charCodeAt(i);
+    encoded += String.fromCharCode(65 + ((code >> 4) & 0x0f));
+    encoded += String.fromCharCode(65 + (code & 0x0f));
+  }
+  return `DRAFT-${encoded || 'TEMP'}`;
+};
+
 export const computeNextHikeNumber = (
   hikes: Array<{
     hikeNumber?: string;

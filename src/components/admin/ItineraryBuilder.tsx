@@ -20,6 +20,7 @@ import { apiFetch, clearApiCache, uploadImageToR2WithProgress } from '../../serv
 import {
   getAdminDeviceMetadata,
   hasValidHikeNumber,
+  toDraftHikeNumberKey,
   computeNextHikeNumber,
   isHikeCompleted,
 } from '../../adminUtils';
@@ -1061,9 +1062,13 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
       const photosList = getEventPhotos(updatedFormData.coverImageUrl);
       const primaryCoverUrl = photosList[0]?.url || (typeof updatedFormData.coverImageUrl === 'string' && !updatedFormData.coverImageUrl.startsWith('[') ? updatedFormData.coverImageUrl : '');
 
+      const serverHikeNumber = hasValidHikeNumber(cleanHikeNum)
+        ? cleanHikeNum
+        : toDraftHikeNumberKey(trekFinalId);
+
       const syncPayload = {
         id: trekFinalId,
-        hike_number: cleanHikeNum || 'TBD',
+        hike_number: serverHikeNumber,
         hikeNumber: cleanHikeNum || 'TBD',
         title: updatedFormData.title || 'Walk Nepal Walk Hike',
         category: updatedFormData.category || 'Overnight Bus Hikes',
@@ -1147,7 +1152,7 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
 
         const finalSavedRecord: SavedHikeRecord = {
           id: savedData.id || trekFinalId,
-          hikeNumber: syncPayload.hikeNumber,
+          hikeNumber: cleanHikeNum || 'TBD',
           title: syncPayload.title,
           category: syncPayload.category,
           status: statusToSave,
