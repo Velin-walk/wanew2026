@@ -1498,8 +1498,10 @@ export const BookingsManager: React.FC<BookingsManagerProps> = ({
       setTimeout(() => {
         setJustSavedRowIds((prev) => ({ ...prev, [reg.id]: false }));
       }, 2500);
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to save row changes:', err);
+      setToastMessage(err?.message || 'Failed to save changes. Please check your connection and try again.');
+      setTimeout(() => setToastMessage(null), 4000);
     } finally {
       setSavingRowIds((prev) => ({ ...prev, [reg.id]: false }));
     }
@@ -1538,8 +1540,10 @@ export const BookingsManager: React.FC<BookingsManagerProps> = ({
       setToastMessage(`Successfully saved changes for ${savedCount} participant(s)!`);
       setTimeout(() => setToastMessage(null), 4000);
       onRefresh();
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to save bulk row edits:', err);
+      setToastMessage(err?.message || 'Failed to save some changes. Please try again.');
+      setTimeout(() => setToastMessage(null), 4000);
     } finally {
       setIsBulkSaving(false);
     }
@@ -2665,7 +2669,27 @@ export const BookingsManager: React.FC<BookingsManagerProps> = ({
                                   onChange={(e) => {
                                     const nextVal = e.target.checked;
                                     handleRowChange(reg.id, 'phone_call', nextVal);
-                                    onUpdateRegistration(reg.id, { phone_call: nextVal }).catch(() => {});
+                                    const clearFieldDraft = () => {
+                                      setRowDrafts((prev) => {
+                                        const cur = prev[reg.id];
+                                        if (!cur || !('phone_call' in cur)) return prev;
+                                        const { phone_call: _removed, ...rest } = cur;
+                                        const next = { ...prev };
+                                        if (Object.keys(rest).length === 0) {
+                                          delete next[reg.id];
+                                        } else {
+                                          next[reg.id] = rest;
+                                        }
+                                        return next;
+                                      });
+                                    };
+                                    onUpdateRegistration(reg.id, { phone_call: nextVal })
+                                      .then(clearFieldDraft)
+                                      .catch((err) => {
+                                        clearFieldDraft();
+                                        setToastMessage(err?.message || 'Failed to save Phone Call status.');
+                                        setTimeout(() => setToastMessage(null), 4000);
+                                      });
                                   }}
                                   className="w-4 h-4 rounded border-[#E5E1DB] text-[#7ABA42] focus:ring-[#7ABA42] cursor-pointer"
                                 />
@@ -2725,7 +2749,27 @@ export const BookingsManager: React.FC<BookingsManagerProps> = ({
                                   onChange={(e) => {
                                     const nextVal = e.target.checked;
                                     handleRowChange(reg.id, 'whatsapp_group', nextVal);
-                                    onUpdateRegistration(reg.id, { whatsapp_group: nextVal }).catch(() => {});
+                                    const clearFieldDraft = () => {
+                                      setRowDrafts((prev) => {
+                                        const cur = prev[reg.id];
+                                        if (!cur || !('whatsapp_group' in cur)) return prev;
+                                        const { whatsapp_group: _removed, ...rest } = cur;
+                                        const next = { ...prev };
+                                        if (Object.keys(rest).length === 0) {
+                                          delete next[reg.id];
+                                        } else {
+                                          next[reg.id] = rest;
+                                        }
+                                        return next;
+                                      });
+                                    };
+                                    onUpdateRegistration(reg.id, { whatsapp_group: nextVal })
+                                      .then(clearFieldDraft)
+                                      .catch((err) => {
+                                        clearFieldDraft();
+                                        setToastMessage(err?.message || 'Failed to save WhatsApp Group status.');
+                                        setTimeout(() => setToastMessage(null), 4000);
+                                      });
                                   }}
                                   className="w-4 h-4 rounded border-[#E5E1DB] text-[#7ABA42] focus:ring-[#7ABA42] cursor-pointer"
                                 />

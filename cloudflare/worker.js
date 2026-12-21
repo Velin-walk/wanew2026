@@ -1008,7 +1008,7 @@ function ensureDbIndexes(env, ctx) {
 let regGuideColsEnsured = false;
 function isMissingGuideColumnError(err) {
   const msg = String(err && err.message ? err.message : err || '');
-  return /no such column.*(lead_guide|assistant_guides)|has no column named (lead_guide|assistant_guides)/i.test(msg);
+  return /no such column.*(lead_guide|assistant_guides|phone_call|whatsapp_group)|has no column named (lead_guide|assistant_guides|phone_call|whatsapp_group)/i.test(msg);
 }
 async function ensureRegistrationGuideColumns(env) {
   if (regGuideColsEnsured || !env || !env.DB) return;
@@ -1018,6 +1018,8 @@ async function ensureRegistrationGuideColumns(env) {
       env.DB.prepare('ALTER TABLE registrations ADD COLUMN assistant_guides TEXT').run().catch(() => {}),
       env.DB.prepare('ALTER TABLE bookings_roster ADD COLUMN lead_guide TEXT').run().catch(() => {}),
       env.DB.prepare('ALTER TABLE bookings_roster ADD COLUMN assistant_guides TEXT').run().catch(() => {}),
+      env.DB.prepare('ALTER TABLE bookings_roster ADD COLUMN phone_call INTEGER DEFAULT 0').run().catch(() => {}),
+      env.DB.prepare('ALTER TABLE bookings_roster ADD COLUMN whatsapp_group INTEGER DEFAULT 0').run().catch(() => {}),
     ]);
     regGuideColsEnsured = true;
   } catch (_) {}
@@ -2543,7 +2545,9 @@ const worker = {
             b.trek_name AS roster_trek_name,
             b.hike_number AS roster_hike_number,
             b.lead_guide AS roster_lead_guide,
-            b.assistant_guides AS roster_assistant_guides
+            b.assistant_guides AS roster_assistant_guides,
+            b.phone_call AS roster_phone_call,
+            b.whatsapp_group AS roster_whatsapp_group
           FROM registrations r
           LEFT JOIN bookings_roster b ON b.registration_id = CAST(r.id AS TEXT)
         `;
@@ -2620,6 +2624,8 @@ const worker = {
           pickup_point: r.roster_pickup_point || r.pickup_point || '',
           lead_guide: r.roster_lead_guide || r.lead_guide || '',
           assistant_guides: normalizeAssistantGuidesList(r.roster_assistant_guides || r.assistant_guides),
+          phone_call: Boolean(r.roster_phone_call === true || r.roster_phone_call === 1 || r.roster_phone_call === '1' || r.roster_phone_call === 'true'),
+          whatsapp_group: Boolean(r.roster_whatsapp_group === true || r.roster_whatsapp_group === 1 || r.roster_whatsapp_group === '1' || r.roster_whatsapp_group === 'true'),
         }));
 
         const responseHeaders = {
@@ -2661,6 +2667,9 @@ const worker = {
         const due = body.due_amount !== undefined ? Number(body.due_amount) : (existingRoster?.due_amount !== undefined ? Number(existingRoster.due_amount) : 0);
         const updates = body.admin_notes !== undefined ? body.admin_notes : (existingRoster?.admin_notes ?? '');
         const pickup_point = body.pickup_point !== undefined ? body.pickup_point : (existingRoster?.pickup_point ?? (regRow?.pickup_point || ''));
+        const toRosterFlag = (val) => (val === true || val === 1 || val === '1' || String(val).toLowerCase() === 'true' ? 1 : 0);
+        const phone_call = body.phone_call !== undefined ? toRosterFlag(body.phone_call) : toRosterFlag(existingRoster?.phone_call);
+        const whatsapp_group = body.whatsapp_group !== undefined ? toRosterFlag(body.whatsapp_group) : toRosterFlag(existingRoster?.whatsapp_group);
 
         const cleanRegId = String(id).trim();
         const numericRegId = parseInt(cleanRegId, 10);
@@ -2721,18 +2730,30 @@ const worker = {
           cleanRegId
         ).run();
 
-        try {
-          await runRegUpdate();
-        } catch (regUpdateErr) {
-          if (isMissingGuideColumnError(regUpdateErr)) {
-            await ensureRegistrationGuideColumns(env);
-            try {
-              await runRegUpdate();
-            } catch (retryErr) {
-              console.warn('Could not update active registrations table:', retryErr);
+        const hasRegFields = [
+          'full_name', 'email_address', 'email', 'phone', 'whatsapp_number', 'whatsapp',
+          'emergency_backup_contact', 'emergency_contact', 'profession', 'part_of_group',
+          'is_group', 'pax', 'paxCount', 'age_group', 'gender', 'fitness',
+          'medical_condition', 'specify_medical', 'recent_hikes', 'guide_mode',
+          'guide_preference', 'transport_mode', 'transport_preference', 'suggestions',
+          'list_name', 'person_remarks', 'trek_name', 'hike_number', 'lead_guide',
+          'assistant_guides', 'status'
+        ].some((k) => body[k] !== undefined);
+
+        if (hasRegFields) {
+          try {
+            await runRegUpdate();
+          } catch (regUpdateErr) {
+            if (isMissingGuideColumnError(regUpdateErr)) {
+              await ensureRegistrationGuideColumns(env);
+              try {
+                await runRegUpdate();
+              } catch (retryErr) {
+                console.warn('Could not update active registrations table:', retryErr);
+              }
+            } else {
+              console.warn('Could not update active registrations table:', regUpdateErr);
             }
-          } else {
-            console.warn('Could not update active registrations table:', regUpdateErr);
           }
         }
 
@@ -2773,6 +2794,8 @@ const worker = {
                 age_group = COALESCE(?, age_group),
                 lead_guide = COALESCE(?, lead_guide),
                 assistant_guides = COALESCE(?, assistant_guides),
+                phone_call = ?,
+                whatsapp_group = ?,
                 updated_at = CURRENT_TIMESTAMP
               WHERE registration_id = ? OR registration_id = ? OR registration_id = ?
             `).bind(
@@ -2793,6 +2816,8 @@ const worker = {
               body.age_group !== undefined ? body.age_group : null,
               body.lead_guide !== undefined ? String(body.lead_guide || '').trim() : null,
               body.assistant_guides !== undefined ? JSON.stringify(normalizeAssistantGuidesList(body.assistant_guides)) : null,
+              phone_call,
+              whatsapp_group,
               cleanRegId,
               String(resolvedRegId),
               String(targetRowId)
@@ -2802,8 +2827,8 @@ const worker = {
               INSERT INTO bookings_roster (
                 registration_id, hike_number, trek_name, trek_date, full_name, phone, email, whatsapp,
                 registration_status, payment_status, paid_amount, due_amount, admin_notes, pickup_point,
-                gender, age_group, lead_guide, assistant_guides, created_at, updated_at
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                gender, age_group, lead_guide, assistant_guides, phone_call, whatsapp_group, created_at, updated_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
             `).bind(
               cleanRegId,
               body.hike_number ? String(body.hike_number).replace(/^#/, '').trim() : (regRow ? String(regRow.hike_number || '').replace(/^#/, '').trim() : ''),
@@ -2822,7 +2847,9 @@ const worker = {
               body.gender || regRow?.gender || '',
               body.age_group || regRow?.age_group || '',
               body.lead_guide !== undefined ? String(body.lead_guide || '').trim() : (regRow?.lead_guide || ''),
-              body.assistant_guides !== undefined ? JSON.stringify(normalizeAssistantGuidesList(body.assistant_guides)) : (regRow?.assistant_guides || '[]')
+              body.assistant_guides !== undefined ? JSON.stringify(normalizeAssistantGuidesList(body.assistant_guides)) : (regRow?.assistant_guides || '[]'),
+              phone_call,
+              whatsapp_group
             ).run();
           }
         };
@@ -2863,6 +2890,8 @@ const worker = {
           hike_number: existingRoster?.hike_number ?? regRow?.hike_number ?? '',
           full_name: existingRoster?.full_name ?? regRow?.full_name ?? '',
           phone: existingRoster?.phone ?? regRow?.phone ?? '',
+          phone_call: Boolean(existingRoster?.phone_call),
+          whatsapp_group: Boolean(existingRoster?.whatsapp_group),
         };
         const nextBookingSnapshot = {
           status,
@@ -2875,6 +2904,8 @@ const worker = {
           hike_number: body.hike_number ? String(body.hike_number).replace(/^#/, '').trim() : prevBookingSnapshot.hike_number,
           full_name: body.full_name || prevBookingSnapshot.full_name,
           phone: body.phone || prevBookingSnapshot.phone,
+          phone_call: Boolean(phone_call),
+          whatsapp_group: Boolean(whatsapp_group),
         };
         const bookingChanges = buildAuditChanges(prevBookingSnapshot, nextBookingSnapshot);
 
@@ -2886,6 +2917,8 @@ const worker = {
           due_amount: due,
           admin_notes: updates,
           pickup_point,
+          phone_call: Boolean(phone_call),
+          whatsapp_group: Boolean(whatsapp_group),
           ...(Object.keys(bookingChanges).length > 0 ? { changes: bookingChanges } : {}),
         });
 
