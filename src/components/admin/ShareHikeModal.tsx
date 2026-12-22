@@ -19,7 +19,7 @@ import {
 interface ShareHikeModalProps {
   hike: SavedHikeRecord;
   onClose: () => void;
-  onStatusChange?: (newStatus: 'draft' | 'published' | 'archived') => void;
+  onStatusChange?: (newStatus: 'draft' | 'published' | 'archived' | 'stock') => void;
   onPreview?: () => void;
 }
 
@@ -100,10 +100,16 @@ export const ShareHikeModal: React.FC<ShareHikeModalProps> = ({
                   className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
                     hike.status === 'published'
                       ? 'bg-emerald-100 text-emerald-800'
+                      : hike.status === 'stock'
+                      ? 'bg-indigo-100 text-indigo-800'
                       : 'bg-amber-100 text-amber-800'
                   }`}
                 >
-                  {hike.status === 'published' ? '● Published Live' : '● Draft'}
+                  {hike.status === 'published'
+                    ? '● Published Live'
+                    : hike.status === 'stock'
+                    ? '● Stock'
+                    : '● Draft'}
                 </span>
               </div>
               <h3 className="text-base font-black text-[#1F1F1F] mt-1 leading-tight line-clamp-1">
@@ -127,12 +133,14 @@ export const ShareHikeModal: React.FC<ShareHikeModalProps> = ({
           {onStatusChange && (
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-3.5 bg-[#F9F7F5] rounded-2xl border border-[#E5E1DB]">
               <div className="flex items-center gap-2.5">
-                <Radio className={`w-4 h-4 ${hike.status === 'published' ? 'text-emerald-600' : 'text-amber-500'}`} />
+                <Radio className={`w-4 h-4 ${hike.status === 'published' ? 'text-emerald-600' : hike.status === 'stock' ? 'text-indigo-600' : 'text-amber-500'}`} />
                 <div>
                   <div className="text-xs font-bold text-[#1F1F1F]">Publication Visibility</div>
                   <div className="text-[11px] text-[#8B8680]">
                     {hike.status === 'published'
                       ? 'Active and visible on the live catalog for participants.'
+                      : hike.status === 'stock'
+                      ? 'Saved in Stock library for reuse. Visible only to admins.'
                       : 'Saved in draft mode. Visible only to admins.'}
                   </div>
                 </div>

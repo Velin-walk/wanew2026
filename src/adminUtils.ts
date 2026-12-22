@@ -495,6 +495,11 @@ export const isDraftHikeNumberKey = (val?: string | number | null): boolean => {
   return /^DRAFT-[A-Z]+$/.test(String(val).trim());
 };
 
+export const isStockHikeNumberKey = (val?: string | number | null): boolean => {
+  if (val === undefined || val === null) return false;
+  return /^STOCK-[A-Z]+$/.test(String(val).trim());
+};
+
 /**
  * Deterministic, unique, digit-free primary key for unnumbered drafts stored in
  * D1 (`treks.hike_number PRIMARY KEY`). Bijective nibble encoding (A-P) prevents
@@ -509,6 +514,17 @@ export const toDraftHikeNumberKey = (id: string): string => {
     encoded += String.fromCharCode(65 + (code & 0x0f));
   }
   return `DRAFT-${encoded || 'TEMP'}`;
+};
+
+export const toStockHikeNumberKey = (id: string): string => {
+  const raw = String(id || 'stock').trim();
+  let encoded = '';
+  for (let i = 0; i < raw.length; i++) {
+    const code = raw.charCodeAt(i);
+    encoded += String.fromCharCode(65 + ((code >> 4) & 0x0f));
+    encoded += String.fromCharCode(65 + (code & 0x0f));
+  }
+  return `STOCK-${encoded || 'TEMP'}`;
 };
 
 export const computeNextHikeNumber = (
@@ -544,13 +560,13 @@ export const computeNextHikeNumber = (
 };
 
 /**
- * A hike is complete (event declared past) when it is not a draft and either
+ * A hike is complete (event declared past) when it is not a draft/stock and either
  * its execution_status is 'Completed' or its event date is strictly before today.
  */
 export const isHikeCompleted = (hike?: { status?: string; data?: any } | null): boolean => {
   if (!hike) return false;
   const status = String(hike.status || hike.data?.status || '').toLowerCase().trim();
-  if (status === 'draft') return false;
+  if (status === 'draft' || status === 'stock') return false;
 
   const execStatus = String(hike.data?.execution_status || '').toLowerCase().trim();
   if (execStatus === 'completed') return true;

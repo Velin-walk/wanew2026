@@ -236,9 +236,9 @@ export const TrekListScreen: React.FC<TrekListScreenProps> = React.memo(({
   // Base filtering logic
   const filteredTreks = useMemo(() => {
     return treks.filter((trek) => {
-      // Exclude draft or archived treks from public display
+      // Exclude draft, archived, or stock treks from public display
       const trekStatus = (trek.status || trek.data?.status || '').toLowerCase().trim();
-      if (trekStatus === 'draft' || trekStatus === 'archived') {
+      if (trekStatus === 'draft' || trekStatus === 'archived' || trekStatus === 'stock') {
         return false;
       }
 

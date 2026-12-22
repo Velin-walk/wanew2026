@@ -91,7 +91,9 @@ import {
   getAdminDeviceMetadata,
   hasValidHikeNumber,
   isDraftHikeNumberKey,
+  isStockHikeNumberKey,
   toDraftHikeNumberKey,
+  toStockHikeNumberKey,
   computeNextHikeNumber,
   isHikeCompleted,
 } from '../../adminUtils';
@@ -1091,7 +1093,12 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
       if (seenIds.has(idKey)) continue;
       const hNum = (r.hikeNumber || r.data?.hikeNumber || '').trim();
       const hDate = (r.data?.hikeDate || (r.data as any)?.date || '').trim().toLowerCase();
-      const key = (hNum && hNum !== 'TBD') ? `num:${hNum}:date:${hDate}` : `id:${idKey}`;
+      const key =
+        r.status === 'stock'
+          ? `stock:${idKey}`
+          : hNum && hNum !== 'TBD'
+          ? `num:${hNum}:date:${hDate}`
+          : `id:${idKey}`;
       if (seenKeys.has(key)) continue;
       seenIds.add(idKey);
       seenKeys.add(key);
@@ -1229,18 +1236,27 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
     }
 
     const rawStatus = (t.status || parsedJson.status || cleanDataObj.status || 'published').toString().toLowerCase();
-    const status: 'draft' | 'published' | 'archived' =
-      rawStatus === 'draft' ? 'draft' : rawStatus === 'archived' ? 'archived' : 'published';
+    const status: 'draft' | 'published' | 'archived' | 'stock' =
+      rawStatus === 'draft'
+        ? 'draft'
+        : rawStatus === 'archived'
+        ? 'archived'
+        : rawStatus === 'stock'
+        ? 'stock'
+        : 'published';
 
     const rawServerHNum = String(t.hike_number || '').trim();
     const rawDataHNum = String(d.hikeNumber || '').trim();
-    const serverIsDraftKey = isDraftHikeNumberKey(rawServerHNum);
-    const dataIsDraftKey = isDraftHikeNumberKey(rawDataHNum);
-    const hNum = (rawServerHNum && rawServerHNum !== 'TBD' && !serverIsDraftKey)
-      ? rawServerHNum
-      : (rawDataHNum && rawDataHNum !== 'TBD' && !dataIsDraftKey
-          ? rawDataHNum
-          : (serverIsDraftKey ? 'TBD' : (t.hike_number || d.hikeNumber || parsedJson.hikeNumber || '')));
+    const serverIsDraftKey = isDraftHikeNumberKey(rawServerHNum) || isStockHikeNumberKey(rawServerHNum);
+    const dataIsDraftKey = isDraftHikeNumberKey(rawDataHNum) || isStockHikeNumberKey(rawDataHNum);
+    const hNum =
+      status === 'stock'
+        ? (rawDataHNum && !dataIsDraftKey ? rawDataHNum : 'TBD')
+        : (rawServerHNum && rawServerHNum !== 'TBD' && !serverIsDraftKey)
+        ? rawServerHNum
+        : (rawDataHNum && rawDataHNum !== 'TBD' && !dataIsDraftKey
+            ? rawDataHNum
+            : (serverIsDraftKey ? 'TBD' : (t.hike_number || d.hikeNumber || parsedJson.hikeNumber || '')));
 
     const maxCap = Number(
       (t.exec_capacity && Number(t.exec_capacity) > 0 ? t.exec_capacity : null) ||
@@ -1571,7 +1587,9 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             id: unsynced.id,
-            hike_number: hasValidHikeNumber(unsynced.hikeNumber)
+            hike_number: unsynced.status === 'stock'
+              ? toStockHikeNumberKey(unsynced.id)
+              : hasValidHikeNumber(unsynced.hikeNumber)
               ? unsynced.hikeNumber
               : toDraftHikeNumberKey(unsynced.id),
             data: unsynced.data,
@@ -1791,6 +1809,7 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
         cancellation_reason: '',
         execution_status: 'Active',
       };
+      delete (clonedData as any).stockSourceId;
 
       const cloned: SavedHikeRecord = {
         ...source,
@@ -1898,7 +1917,7 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
 
   const handleToggleStatus = async (
     hikeId: string,
-    newStatus: 'draft' | 'published' | 'archived'
+    newStatus: 'draft' | 'published' | 'archived' | 'stock'
   ) => {
     const target = hikes.find(
       (h) => h.id === hikeId || (h.hikeNumber && h.hikeNumber !== 'TBD' && h.hikeNumber === hikeId)
@@ -1920,6 +1939,7 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
       (target.id.startsWith('hike-copy-') ||
         target.id.startsWith('hike-clone-') ||
         target.id.startsWith('hike-draft-') ||
+        target.id.startsWith('stk_') ||
         target.id === 'TBD')
         ? target.id
         : null;
@@ -2077,7 +2097,7 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
       if (h.id === savedRecord.id) return false;
       if (editingHike?.id && h.id === editingHike.id) return false;
       const hNum = (h.hikeNumber || h.data?.hikeNumber || '').trim();
-      if (savedNum && savedNum !== 'TBD' && hNum === savedNum) return false;
+      if (savedRecord.status !== 'stock' && h.status !== 'stock' && savedNum && savedNum !== 'TBD' && hNum === savedNum) return false;
       return true;
     });
 
@@ -2109,6 +2129,31 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
     }
   };
 
+  const handleAddStockRecords = (addedRecords: SavedHikeRecord[]) => {
+    if (!Array.isArray(addedRecords) || addedRecords.length === 0) return;
+    clearApiCache('admin/itineraries');
+    clearApiCache('treks');
+    try {
+      const deletedSet = getDeletedHikeIds();
+      let changed = false;
+      addedRecords.forEach((rec) => {
+        if (deletedSet.has(String(rec.id))) {
+          deletedSet.delete(String(rec.id));
+          changed = true;
+        }
+      });
+      if (changed) {
+        localStorage.setItem('wnw_deleted_hike_ids', JSON.stringify(Array.from(deletedSet)));
+      }
+    } catch (_) {}
+    setServerHikeIds((prev) => Array.from(new Set([...prev, ...addedRecords.map((r) => r.id)])));
+    setHikes((prev) => {
+      const deduped = deduplicateHikesList([...addedRecords, ...prev]);
+      safeSaveItinerariesCache(deduped);
+      return deduped;
+    });
+  };
+
   const unsyncedLocalCount = hikes.filter(h => {
     if (serverHikeIds.includes(h.id)) return false;
     const hNum = (h.hikeNumber || '').trim();
@@ -2123,7 +2168,7 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
 
   const convertedTreks: Trek[] = useMemo(() => {
     const execOverrides = getAdminEventExecutions();
-    return hikes.map((h) => {
+    return hikes.filter((h) => h.status !== 'stock').map((h) => {
       const d = h.data || ({} as any);
       const hNumClean = String(h.hikeNumber || d.hikeNumber || '').trim();
       const validHNumKey = hNumClean && hNumClean.toUpperCase() !== 'TBD' ? hNumClean : '';
@@ -2635,6 +2680,7 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
             onCloneHike={handleCloneHike}
             onDeleteHike={handleDeleteHike}
             onToggleStatus={handleToggleStatus}
+            onAddStockRecords={handleAddStockRecords}
             onRefresh={fetchItineraries}
             onUploadToDatabase={handleUploadToDatabase}
             isSyncingDatabase={isSyncingAll}

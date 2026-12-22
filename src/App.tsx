@@ -726,6 +726,8 @@ function MainApp() {
             if (Array.isArray(trekItems) && trekItems.length > 0) {
               trekItems.forEach((t) => {
                 const norm = normalizeTrek(t);
+                const tStatus = String(norm.status || (t as any)?.status || '').toLowerCase().trim();
+                if (tStatus === 'stock') return;
                 if (deletedIds.has(String(norm.id).toLowerCase())) return;
                 const key = getTrekMapKey(norm);
                 trekMap.set(key, norm);
@@ -748,11 +750,12 @@ function MainApp() {
               const key = getTrekMapKey(norm);
               const itemStatus = String(item?.status || item?.data?.status || 'published').toLowerCase();
 
-              // Exclude deleted, draft, or archived hikes from public display
+              // Exclude deleted, draft, archived, or stock hikes from public display
               if (
                 deletedIds.has(String(norm.id).toLowerCase()) ||
                 itemStatus === 'draft' ||
-                itemStatus === 'archived'
+                itemStatus === 'archived' ||
+                itemStatus === 'stock'
               ) {
                 trekMap.delete(key);
                 return;

@@ -42,18 +42,20 @@ import {
   getDocs,
   limit,
   query,
-  serverTimestamp,
-  writeBatch,
 } from 'firebase/firestore';
 import { onAuthStateChanged } from 'firebase/auth';
-import { auth, db, handleFirestoreError, OperationType } from '../../lib/firebase';
+import { auth, db } from '../../lib/firebase';
 import { ShareHikeModal } from './ShareHikeModal';
-import { apiFetch } from '../../services/api';
-import { parseEventDate, isHikeCompleted } from '../../adminUtils';
+import { apiFetch, clearApiCache } from '../../services/api';
+import {
+  parseEventDate,
+  isHikeCompleted,
+  getAdminDeviceMetadata,
+  toStockHikeNumberKey,
+} from '../../adminUtils';
 import { isCustomTrek } from '../../utils/trekUtils';
 
 const STOCK_COLLECTION = 'itinerary_stock';
-const MAX_STOCK_DOC_BYTES = 900_000;
 
 const toSafeStockId = (raw: string): string => {
   const cleaned = String(raw || 'item')
@@ -75,7 +77,8 @@ interface HikeLibraryListProps {
   onCreateNew: () => void;
   onCloneHike: (hikeId: string, openInEditor?: boolean, sourceOverride?: SavedHikeRecord) => void;
   onDeleteHike: (hikeId: string) => void;
-  onToggleStatus: (hikeId: string, newStatus: 'draft' | 'published' | 'archived') => void;
+  onToggleStatus: (hikeId: string, newStatus: 'draft' | 'published' | 'archived' | 'stock') => void;
+  onAddStockRecords?: (records: SavedHikeRecord[]) => void;
   onRefresh?: () => void;
   onUploadToDatabase?: () => void;
   isSyncingDatabase?: boolean;
@@ -91,6 +94,7 @@ export const HikeLibraryList: React.FC<HikeLibraryListProps> = ({
   onCloneHike,
   onDeleteHike,
   onToggleStatus,
+  onAddStockRecords,
   onRefresh,
   onUploadToDatabase,
   isSyncingDatabase = false,
@@ -106,10 +110,7 @@ export const HikeLibraryList: React.FC<HikeLibraryListProps> = ({
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
   const [showAllTableEvents, setShowAllTableEvents] = useState(false);
 
-  // Stock library state (Firestore-backed snapshots fetched as-is from existing hikes)
-  const [stockHikes, setStockHikes] = useState<SavedHikeRecord[]>([]);
-  const [stockDocIdMap, setStockDocIdMap] = useState<Record<string, string>>({});
-  const [stockedSourceIds, setStockedSourceIds] = useState<Set<string>>(new Set());
+  // Stock library state (backed by Cloudflare D1 `treks` table with status='stock')
   const [loadingStock, setLoadingStock] = useState(false);
   const [showFetchStockModal, setShowFetchStockModal] = useState(false);
   const [fetchSearchQuery, setFetchSearchQuery] = useState('');
@@ -119,6 +120,20 @@ export const HikeLibraryList: React.FC<HikeLibraryListProps> = ({
   const [removingStockHike, setRemovingStockHike] = useState<SavedHikeRecord | null>(null);
   const [openStockMenuId, setOpenStockMenuId] = useState<string | null>(null);
   const [authReadyUid, setAuthReadyUid] = useState<string | null>(auth.currentUser?.uid || null);
+  const [migratedLegacyStock, setMigratedLegacyStock] = useState(false);
+
+  const nonStockHikes = useMemo(() => hikes.filter((h) => h.status !== 'stock'), [hikes]);
+  const stockHikes = useMemo(() => hikes.filter((h) => h.status === 'stock'), [hikes]);
+
+  const stockedSourceIds = useMemo(() => {
+    const set = new Set<string>();
+    stockHikes.forEach((s) => {
+      const srcId = (s.data as any)?.stockSourceId;
+      if (srcId) set.add(String(srcId));
+      set.add(String(s.id));
+    });
+    return set;
+  }, [stockHikes]);
 
   useEffect(() => {
     if (!openStockMenuId) return;
@@ -146,64 +161,178 @@ export const HikeLibraryList: React.FC<HikeLibraryListProps> = ({
     return unsub;
   }, []);
 
-  const loadStockHikes = useCallback(async () => {
-    if (!auth.currentUser) return;
+  const buildStockSyncPayload = (
+    stockId: string,
+    title: string,
+    category: SavedHikeRecord['category'],
+    cleanData: Partial<TrekItineraryData>,
+    sourceId: string,
+    authorEmail: string
+  ) => {
+    const activeDevice = getAdminDeviceMetadata();
+    const photosList = getEventPhotos(cleanData.coverImageUrl);
+    const primaryCoverUrl =
+      photosList[0]?.url ||
+      (typeof cleanData.coverImageUrl === 'string' && !cleanData.coverImageUrl.startsWith('[')
+        ? cleanData.coverImageUrl
+        : '');
+    const priceTiers = Array.isArray(cleanData.priceTiers) ? cleanData.priceTiers : [];
+    const minPrice =
+      priceTiers.length > 0 ? Math.min(...priceTiers.map((t: any) => Number(t.price) || 0)) : 0;
+    const maxPrice =
+      priceTiers.length > 0 ? Math.max(...priceTiers.map((t: any) => Number(t.price) || 0)) : 0;
+
+    const stockData = {
+      ...cleanData,
+      hikeNumber: 'TBD',
+      title,
+      category,
+      status: 'stock',
+      execution_status: 'Active',
+      is_cancelled: false,
+      cancellation_reason: '',
+      ...(sourceId ? { stockSourceId: sourceId } : {}),
+    } as TrekItineraryData & { stockSourceId?: string };
+
+    return {
+      stockData,
+      syncPayload: {
+        id: stockId,
+        hike_number: toStockHikeNumberKey(stockId),
+        hikeNumber: 'TBD',
+        title,
+        category,
+        status: 'stock',
+        cover_image_url: primaryCoverUrl,
+        hike_date: cleanData.hikeDate || '',
+        min_price: minPrice,
+        max_price: maxPrice,
+        currency: cleanData.currency || 'NPR',
+        meeting_point: cleanData.overview?.meetingPoint || '',
+        meeting_time: cleanData.overview?.meetingTime || '',
+        expected_duration: cleanData.overview?.expectedDuration || '',
+        days: cleanData.overview?.days || '',
+        difficulty: cleanData.overview?.difficulty || 'Moderate',
+        approx_distance: cleanData.overview?.approxDistance || '',
+        elevation_range: cleanData.overview?.elevationRange || '',
+        max_capacity: Number(cleanData.maxCapacity) || 25,
+        team_leader: cleanData.teamLeader || 'Walk Nepal Walk Guide',
+        device_name: activeDevice.device_name,
+        device_id: activeDevice.device_id,
+        user_agent: activeDevice.user_agent,
+        data: {
+          ...stockData,
+          device_name: activeDevice.device_name,
+          device_id: activeDevice.device_id,
+          user_agent: activeDevice.user_agent,
+        },
+        author_email: authorEmail || 'walknepalwalk@gmail.com',
+      },
+    };
+  };
+
+  // One-time migration of any legacy Firestore `itinerary_stock` docs into Cloudflare D1
+  const migrateLegacyStockFromFirestore = useCallback(async () => {
+    if (!auth.currentUser || migratedLegacyStock) return;
+    setMigratedLegacyStock(true);
     setLoadingStock(true);
     try {
       const q = query(collection(db, STOCK_COLLECTION), limit(200));
       const snap = await getDocs(q);
-      const loaded: SavedHikeRecord[] = [];
-      const docMap: Record<string, string> = {};
-      const sourceSet = new Set<string>();
+      if (snap.empty) return;
 
-      snap.forEach((docSnap) => {
-        const d = docSnap.data() as any;
-        const recordId = String(d.sourceHikeId || docSnap.id);
-        const rec: SavedHikeRecord = {
-          id: recordId,
-          hikeNumber: String(d.hikeNumber || ''),
-          title: String(d.title || 'Untitled Hike'),
-          category: (d.category || 'Day Hikes') as SavedHikeRecord['category'],
-          status: (d.status || 'draft') as SavedHikeRecord['status'],
-          createdAt: String(d.createdAt || ''),
-          updatedAt: String(d.updatedAt || ''),
-          authorEmail: String(d.addedByEmail || ''),
-          data: (d.data && typeof d.data === 'object' ? d.data : {}) as TrekItineraryData,
-        };
-        loaded.push(rec);
-        docMap[recordId] = docSnap.id;
-        docMap[docSnap.id] = docSnap.id;
-        if (d.sourceHikeId) sourceSet.add(String(d.sourceHikeId));
-      });
-
-      setStockHikes(loaded);
-      setStockDocIdMap(docMap);
-      setStockedSourceIds(sourceSet);
-    } catch (err) {
+      let deletedIds = new Set<string>();
       try {
-        handleFirestoreError(err, OperationType.LIST, STOCK_COLLECTION);
-      } catch {
-        // Error logged structurally by handleFirestoreError; avoid crashing UI
+        const rawDel = localStorage.getItem('wnw_deleted_hike_ids');
+        if (rawDel) {
+          const parsed = JSON.parse(rawDel);
+          if (Array.isArray(parsed)) deletedIds = new Set(parsed.map(String));
+        }
+      } catch (_) {}
+
+      const existingIds = new Set(stockHikes.map((s) => String(s.id)));
+      const existingSources = new Set(
+        stockHikes.map((s) => String((s.data as any)?.stockSourceId || '')).filter(Boolean)
+      );
+
+      const migratedRecords: SavedHikeRecord[] = [];
+      for (const docSnap of snap.docs) {
+        const d = docSnap.data() as any;
+        const sourceId = String(d.sourceHikeId || '').trim();
+        const stockId = toSafeStockId(sourceId || docSnap.id);
+
+        if (deletedIds.has(stockId) || deletedIds.has(docSnap.id)) {
+          continue;
+        }
+        if (existingIds.has(stockId) || existingIds.has(docSnap.id) || (sourceId && existingSources.has(sourceId))) {
+          // Already in D1; clean up legacy Firestore copy
+          deleteDoc(doc(db, STOCK_COLLECTION, docSnap.id)).catch(() => {});
+          continue;
+        }
+
+        const cleanData = stripUndefinedDeep((d.data && typeof d.data === 'object' ? d.data : {}) as Partial<TrekItineraryData>);
+        const title = String(d.title || cleanData.title || 'Untitled Hike').slice(0, 256);
+        const category = (d.category || cleanData.category || 'Day Hikes') as SavedHikeRecord['category'];
+        const authorEmail = String(d.addedByEmail || auth.currentUser.email || 'walknepalwalk@gmail.com');
+
+        const { stockData, syncPayload } = buildStockSyncPayload(
+          stockId,
+          title,
+          category,
+          cleanData,
+          sourceId,
+          authorEmail
+        );
+
+        const res = await apiFetch('admin/itineraries', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(syncPayload),
+          forceFresh: true,
+        });
+
+        if (res.ok) {
+          const nowIso = new Date().toISOString();
+          migratedRecords.push({
+            id: stockId,
+            hikeNumber: 'TBD',
+            title,
+            category,
+            status: 'stock',
+            createdAt: String(d.createdAt || nowIso),
+            updatedAt: String(d.updatedAt || nowIso),
+            authorEmail,
+            data: stockData,
+          });
+          deleteDoc(doc(db, STOCK_COLLECTION, docSnap.id)).catch(() => {});
+        }
       }
-      showToast('Could not load Stock itineraries. Check admin access.');
+
+      if (migratedRecords.length > 0) {
+        clearApiCache('admin/itineraries');
+        clearApiCache('treks');
+        onAddStockRecords?.(migratedRecords);
+      }
+    } catch {
+      // Legacy Firestore migration is best-effort only
     } finally {
       setLoadingStock(false);
     }
-  }, []);
+  }, [migratedLegacyStock, stockHikes, onAddStockRecords]);
 
   useEffect(() => {
-    if (authReadyUid && selectedStatus === 'stock' && stockHikes.length === 0) {
-      void loadStockHikes();
+    if (authReadyUid && selectedStatus === 'stock' && !migratedLegacyStock) {
+      void migrateLegacyStockFromFirestore();
     }
-  }, [authReadyUid, selectedStatus, stockHikes.length, loadStockHikes]);
+  }, [authReadyUid, selectedStatus, migratedLegacyStock, migrateLegacyStockFromFirestore]);
 
   const handleOpenFetchStockModal = () => {
     setSelectedToStockIds(new Set());
     setFetchSearchQuery('');
     setFetchCategoryFilter('all');
     setShowFetchStockModal(true);
-    if (authReadyUid && stockHikes.length === 0 && !loadingStock) {
-      void loadStockHikes();
+    if (authReadyUid && !migratedLegacyStock && !loadingStock) {
+      void migrateLegacyStockFromFirestore();
     }
   };
 
@@ -217,12 +346,7 @@ export const HikeLibraryList: React.FC<HikeLibraryListProps> = ({
   };
 
   const handleAddSelectedToStock = async () => {
-    const user = auth.currentUser;
-    if (!user) {
-      showToast('Please sign in with an admin account to save Stock itineraries.');
-      return;
-    }
-    const candidates = hikes.filter(
+    const candidates = nonStockHikes.filter(
       (h) => selectedToStockIds.has(h.id) && !stockedSourceIds.has(h.id)
     );
     if (candidates.length === 0) {
@@ -232,76 +356,68 @@ export const HikeLibraryList: React.FC<HikeLibraryListProps> = ({
 
     setSavingStock(true);
     try {
-      const batch = writeBatch(db);
+      clearApiCache('admin/itineraries');
+      clearApiCache('treks');
       const addedRecords: SavedHikeRecord[] = [];
-      const newDocMap: Record<string, string> = { ...stockDocIdMap };
-      const newSourceSet = new Set<string>(stockedSourceIds);
-      let skippedOversized = 0;
+      let failedCount = 0;
 
       for (const h of candidates) {
         const stockId = toSafeStockId(h.id || h.hikeNumber || String(Date.now()));
         const cleanData = stripUndefinedDeep((h.data || {}) as Partial<TrekItineraryData>);
-        const nowIso = new Date().toISOString();
-        const payload = {
-          id: stockId,
-          sourceHikeId: String(h.id || stockId).slice(0, 128),
-          hikeNumber: String(h.hikeNumber || cleanData.hikeNumber || 'TBD').slice(0, 64),
-          title: String(h.title || cleanData.title || 'Untitled Hike').slice(0, 256),
-          category: String(h.category || cleanData.category || 'Day Hikes').slice(0, 128),
-          status: String(h.status || cleanData.status || 'draft').slice(0, 32),
-          createdAt: String(h.createdAt || nowIso).slice(0, 64),
-          updatedAt: String(h.updatedAt || nowIso).slice(0, 64),
-          addedBy: user.uid,
-          addedByEmail: String(user.email || '').slice(0, 256),
-          addedAt: serverTimestamp(),
-          data: cleanData,
-        };
+        const title = String(h.title || cleanData.title || 'Untitled Hike').slice(0, 256);
+        const category = (h.category || cleanData.category || 'Day Hikes') as SavedHikeRecord['category'];
+        const authorEmail = String(h.authorEmail || auth.currentUser?.email || 'walknepalwalk@gmail.com');
+        const { stockData, syncPayload } = buildStockSyncPayload(
+          stockId,
+          title,
+          category,
+          cleanData,
+          String(h.id || ''),
+          authorEmail
+        );
 
-        const approxBytes = new Blob([JSON.stringify({ ...payload, addedAt: nowIso })]).size;
-        if (approxBytes > MAX_STOCK_DOC_BYTES) {
-          skippedOversized += 1;
-          continue;
+        try {
+          const res = await apiFetch('admin/itineraries', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(syncPayload),
+            forceFresh: true,
+          });
+          if (res.ok) {
+            const nowIso = new Date().toISOString();
+            addedRecords.push({
+              id: stockId,
+              hikeNumber: 'TBD',
+              title,
+              category,
+              status: 'stock',
+              createdAt: String(h.createdAt || nowIso),
+              updatedAt: nowIso,
+              authorEmail,
+              data: stockData,
+            });
+          } else {
+            failedCount += 1;
+          }
+        } catch {
+          failedCount += 1;
         }
-
-        batch.set(doc(db, STOCK_COLLECTION, stockId), payload);
-        addedRecords.push({
-          id: payload.sourceHikeId,
-          hikeNumber: payload.hikeNumber,
-          title: payload.title,
-          category: payload.category as SavedHikeRecord['category'],
-          status: payload.status as SavedHikeRecord['status'],
-          createdAt: payload.createdAt,
-          updatedAt: payload.updatedAt,
-          authorEmail: String(h.authorEmail || user.email || ''),
-          data: cleanData as TrekItineraryData,
-        });
-        newDocMap[payload.sourceHikeId] = stockId;
-        newDocMap[stockId] = stockId;
-        newSourceSet.add(payload.sourceHikeId);
       }
 
       if (addedRecords.length > 0) {
-        await batch.commit();
-        setStockHikes((prev) => [...addedRecords, ...prev]);
-        setStockDocIdMap(newDocMap);
-        setStockedSourceIds(newSourceSet);
+        onAddStockRecords?.(addedRecords);
         showToast(
-          skippedOversized > 0
-            ? `Added ${addedRecords.length} to Stock (${skippedOversized} skipped: too large).`
-            : `Added ${addedRecords.length} ${addedRecords.length === 1 ? 'itinerary' : 'itineraries'} to Stock.`
+          failedCount > 0
+            ? `Added ${addedRecords.length} to Stock in Cloudflare D1 (${failedCount} failed).`
+            : `Added ${addedRecords.length} ${addedRecords.length === 1 ? 'itinerary' : 'itineraries'} to Stock in Cloudflare D1.`
         );
-      } else if (skippedOversized > 0) {
-        showToast('Selected itineraries are too large for Stock storage.');
+      } else if (failedCount > 0) {
+        showToast('Failed to save selected itineraries to Cloudflare D1 Stock.');
       }
 
       setShowFetchStockModal(false);
       setSelectedToStockIds(new Set());
-    } catch (err) {
-      try {
-        handleFirestoreError(err, OperationType.WRITE, STOCK_COLLECTION);
-      } catch {
-        // Error logged structurally by handleFirestoreError
-      }
+    } catch {
       showToast('Failed to add itineraries to Stock.');
     } finally {
       setSavingStock(false);
@@ -311,22 +427,17 @@ export const HikeLibraryList: React.FC<HikeLibraryListProps> = ({
   const confirmRemoveFromStock = async () => {
     if (!removingStockHike) return;
     const targetId = removingStockHike.id;
-    const stockDocId = stockDocIdMap[targetId] || toSafeStockId(targetId);
+    const targetTitle = removingStockHike.title;
     try {
-      await deleteDoc(doc(db, STOCK_COLLECTION, stockDocId));
-      setStockHikes((prev) => prev.filter((h) => h.id !== targetId));
-      setStockedSourceIds((prev) => {
-        const next = new Set(prev);
-        next.delete(targetId);
-        return next;
-      });
-      showToast(`Removed "${removingStockHike.title}" from Stock.`);
-    } catch (err) {
-      try {
-        handleFirestoreError(err, OperationType.DELETE, `${STOCK_COLLECTION}/${stockDocId}`);
-      } catch {
-        // Error logged structurally by handleFirestoreError
+      await onDeleteHike(targetId);
+      // Best-effort cleanup if a legacy Firestore copy exists
+      const legacyDocId = toSafeStockId(String((removingStockHike.data as any)?.stockSourceId || targetId));
+      deleteDoc(doc(db, STOCK_COLLECTION, legacyDocId)).catch(() => {});
+      if (targetId !== legacyDocId) {
+        deleteDoc(doc(db, STOCK_COLLECTION, targetId)).catch(() => {});
       }
+      showToast(`Removed "${targetTitle}" from Stock.`);
+    } catch {
       showToast('Failed to remove itinerary from Stock.');
     } finally {
       setRemovingStockHike(null);
@@ -377,7 +488,7 @@ export const HikeLibraryList: React.FC<HikeLibraryListProps> = ({
   };
 
   const isStockView = selectedStatus === 'stock';
-  const activeHikesSource = isStockView ? stockHikes : hikes;
+  const activeHikesSource = isStockView ? stockHikes : nonStockHikes;
 
   // Filter and sort hikes: highest hike number at top, lowest at bottom by default
   const filteredHikes = activeHikesSource
@@ -464,12 +575,12 @@ export const HikeLibraryList: React.FC<HikeLibraryListProps> = ({
 
   const hasMoreTablePast = !searchQuery && selectedCategory === 'all' && selectedStatus === 'all' && pastTableHikes.length > 5;
 
-  const publishedCount = hikes.filter((h) => h.status === 'published').length;
-  const draftCount = hikes.filter((h) => h.status === 'draft').length;
+  const publishedCount = nonStockHikes.filter((h) => h.status === 'published').length;
+  const draftCount = nonStockHikes.filter((h) => h.status === 'draft').length;
 
   const fetchModalCandidates = useMemo(() => {
     const q = fetchSearchQuery.toLowerCase().trim();
-    return [...hikes]
+    return [...nonStockHikes]
       .filter((h) => {
         const matchQ =
           !q ||
@@ -485,7 +596,7 @@ export const HikeLibraryList: React.FC<HikeLibraryListProps> = ({
         if (numA !== numB) return numB - numA;
         return new Date(b.updatedAt || b.createdAt || 0).getTime() - new Date(a.updatedAt || a.createdAt || 0).getTime();
       });
-  }, [hikes, fetchSearchQuery, fetchCategoryFilter]);
+  }, [nonStockHikes, fetchSearchQuery, fetchCategoryFilter]);
 
   const handleClone = (hike: SavedHikeRecord) => {
     onCloneHike(hike.id, false, isStockView ? hike : undefined);
@@ -541,7 +652,7 @@ export const HikeLibraryList: React.FC<HikeLibraryListProps> = ({
                 Master Catalog
               </span>
               <span className="text-xs text-[#8B8680]">
-                {hikes.length} Total Itineraries Saved
+                {nonStockHikes.length} Total Itineraries Saved
               </span>
             </div>
             <h1 className="text-2xl font-black text-[#1F1F1F] tracking-tight">
@@ -601,7 +712,7 @@ export const HikeLibraryList: React.FC<HikeLibraryListProps> = ({
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 pt-5 border-t border-[#F0EBE5]">
           <div className="bg-[#FAF8F5] rounded-2xl p-3 border border-[#EFEAE4]">
             <div className="text-[11px] font-bold text-[#8B8680]">Total Itineraries</div>
-            <div className="text-xl font-black text-[#1F1F1F] mt-0.5">{hikes.length}</div>
+            <div className="text-xl font-black text-[#1F1F1F] mt-0.5">{nonStockHikes.length}</div>
           </div>
           <div className="bg-[#FAF8F5] rounded-2xl p-3 border border-[#EFEAE4]">
             <div className="text-[11px] font-bold text-emerald-700">Published Live</div>
@@ -857,6 +968,17 @@ export const HikeLibraryList: React.FC<HikeLibraryListProps> = ({
                                   type="button"
                                   onClick={() => {
                                     setOpenStockMenuId(null);
+                                    onSelectEdit(hike);
+                                  }}
+                                  className="w-full px-3 py-2 text-left text-xs font-bold text-[#1F1F1F] hover:bg-[#E08828]/10 hover:text-[#E08828] flex items-center gap-2 cursor-pointer"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                  <span>Edit</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenStockMenuId(null);
                                     handleCloneAndEdit(hike);
                                   }}
                                   className="w-full px-3 py-2 text-left text-xs font-bold text-purple-700 hover:bg-purple-50 flex items-center gap-2 cursor-pointer"
@@ -1094,16 +1216,12 @@ export const HikeLibraryList: React.FC<HikeLibraryListProps> = ({
                       {/* Actions */}
                       <td className="py-3 px-4 align-middle text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1">
-                          {completed || isStockView ? (
+                          {completed && !isStockView ? (
                             <button
                               type="button"
                               disabled
                               className="p-1.5 bg-stone-100 text-stone-400 border border-stone-200 rounded-xl cursor-not-allowed"
-                              title={
-                                isStockView
-                                  ? 'Stock itinerary is locked. Reuse/Duplicate to create an editable draft copy.'
-                                  : 'Completed hike cannot be edited directly. Create a duplicate copy to edit.'
-                              }
+                              title="Completed hike cannot be edited directly. Create a duplicate copy to edit."
                             >
                               <Lock className="w-3.5 h-3.5" />
                             </button>
@@ -1353,17 +1471,13 @@ export const HikeLibraryList: React.FC<HikeLibraryListProps> = ({
                   >
                     <div className="flex items-center gap-1.5">
                       {/* Edit Button */}
-                      {completed || isStockView ? (
+                      {completed && !isStockView ? (
                         <button
                           id={`btn-edit-${hike.id}`}
                           type="button"
                           disabled
                           className="flex items-center gap-1 px-3 py-1.5 bg-stone-100 text-stone-400 border border-stone-200 rounded-xl text-xs font-bold cursor-not-allowed"
-                          title={
-                            isStockView
-                              ? 'Stock itinerary is locked. Reuse/Duplicate to create an editable draft copy.'
-                              : 'Completed hike cannot be edited directly. Create a duplicate copy to edit.'
-                          }
+                          title="Completed hike cannot be edited directly. Create a duplicate copy to edit."
                         >
                           <Lock className="w-3.5 h-3.5" />
                           <span>Locked</span>

@@ -21,6 +21,7 @@ import {
   getAdminDeviceMetadata,
   hasValidHikeNumber,
   toDraftHikeNumberKey,
+  toStockHikeNumberKey,
   computeNextHikeNumber,
   isHikeCompleted,
 } from '../../adminUtils';
@@ -99,7 +100,7 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
     return normalizeItineraryData(null);
   });
 
-  const [currentStatus, setCurrentStatus] = useState<'draft' | 'published' | 'archived'>(
+  const [currentStatus, setCurrentStatus] = useState<'draft' | 'published' | 'archived' | 'stock'>(
     initialRecord?.status || 'draft'
   );
   const [recordId, setRecordId] = useState<string | undefined>(initialRecord?.id);
@@ -977,7 +978,7 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
     setIsResetConfirmOpen(false);
   };
 
-  const handleSaveToServer = async (targetStatus?: 'draft' | 'published' | 'archived') => {
+  const handleSaveToServer = async (targetStatus?: 'draft' | 'published' | 'archived' | 'stock') => {
     if (isCompletedLocked) {
       setSaveStatus('Completed hikes cannot be edited. Create a duplicate copy to edit.');
       setTimeout(() => setSaveStatus(null), 5000);
@@ -986,9 +987,9 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
     setIsSaving(true);
     const statusToSave = targetStatus || currentStatus;
 
-    // Hike number policy: keep valid numbers static; auto-allocate only when publishing without a number; never allocate for drafts.
+    // Hike number policy: keep valid numbers static; auto-allocate only when publishing without a number; never allocate for drafts or stock.
     const existingCleanNum = String(formData.hikeNumber || initialRecord?.hikeNumber || '').trim();
-    let resolvedHikeNumber = hasValidHikeNumber(existingCleanNum) ? existingCleanNum : '';
+    let resolvedHikeNumber = statusToSave === 'stock' ? '' : (hasValidHikeNumber(existingCleanNum) ? existingCleanNum : '');
     if (!resolvedHikeNumber && statusToSave === 'published') {
       if (onAllocateHikeNumber) {
         resolvedHikeNumber = await onAllocateHikeNumber();
@@ -1009,7 +1010,7 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
     const updatedFormData = {
       ...(initialRecord?.data || {}),
       ...formData,
-      hikeNumber: resolvedHikeNumber,
+      hikeNumber: statusToSave === 'stock' ? 'TBD' : resolvedHikeNumber,
       maxCapacity: Number(formData.maxCapacity) || 25,
       teamLeader: formData.teamLeader || 'Walk Nepal Walk Guide',
       status: statusToSave,
@@ -1031,18 +1032,19 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
           (id.startsWith('hike-copy-') ||
             id.startsWith('hike-clone-') ||
             id.startsWith('hike-draft-') ||
+            id.startsWith('stk_') ||
             id === 'TBD' ||
             /^hike-\d{10,}$/.test(id))
       );
     const previousTempId = isTempId(recordId) ? recordId! : null;
 
-    // When publishing an unnumbered clone/draft with a newly allocated Hike Number (e.g. 291), upgrade ID to hike-291
-    if (hasValidHikeNumber(cleanHikeNum)) {
+    // When publishing an unnumbered clone/draft/stock with a newly allocated Hike Number (e.g. 291), upgrade ID to hike-291
+    if (statusToSave !== 'stock' && hasValidHikeNumber(cleanHikeNum)) {
       if (!trekFinalId || isTempId(trekFinalId)) {
         trekFinalId = `hike-${cleanHikeNum}`;
       }
     } else if (!trekFinalId) {
-      trekFinalId = `hike-draft-${Date.now()}`;
+      trekFinalId = statusToSave === 'stock' ? `stk_${Date.now()}` : `hike-draft-${Date.now()}`;
     }
 
     try {
@@ -1062,9 +1064,12 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
       const photosList = getEventPhotos(updatedFormData.coverImageUrl);
       const primaryCoverUrl = photosList[0]?.url || (typeof updatedFormData.coverImageUrl === 'string' && !updatedFormData.coverImageUrl.startsWith('[') ? updatedFormData.coverImageUrl : '');
 
-      const serverHikeNumber = hasValidHikeNumber(cleanHikeNum)
-        ? cleanHikeNum
-        : toDraftHikeNumberKey(trekFinalId);
+      const serverHikeNumber =
+        statusToSave === 'stock'
+          ? toStockHikeNumberKey(trekFinalId)
+          : hasValidHikeNumber(cleanHikeNum)
+          ? cleanHikeNum
+          : toDraftHikeNumberKey(trekFinalId);
 
       const syncPayload = {
         id: trekFinalId,
@@ -1123,19 +1128,21 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
         }
 
         // Keep event_executions table in sync so capacity & leader never conflict with Event Execution tab
-        await apiFetch(`admin/itineraries/${encodeURIComponent(trekFinalId)}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            capacity: Number(updatedFormData.maxCapacity) || 25,
-            leader: updatedFormData.teamLeader || 'Walk Nepal Walk Guide',
-            status: statusToSave,
-            device_name: activeDevice.device_name,
-            device_id: activeDevice.device_id,
-            user_agent: activeDevice.user_agent,
-          }),
-          forceFresh: true,
-        }).catch(() => {});
+        if (statusToSave !== 'stock') {
+          await apiFetch(`admin/itineraries/${encodeURIComponent(trekFinalId)}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              capacity: Number(updatedFormData.maxCapacity) || 25,
+              leader: updatedFormData.teamLeader || 'Walk Nepal Walk Guide',
+              status: statusToSave,
+              device_name: activeDevice.device_name,
+              device_id: activeDevice.device_id,
+              user_agent: activeDevice.user_agent,
+            }),
+            forceFresh: true,
+          }).catch(() => {});
+        }
       } catch (cfErr) {
         console.warn('[ItineraryBuilder] Failed direct Cloudflare save:', cfErr);
       }
@@ -1181,6 +1188,8 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
         setSaveStatus(
           statusToSave === 'published'
             ? 'Itinerary published and live for all users!'
+            : statusToSave === 'stock'
+            ? 'Stock itinerary saved to Cloudflare D1!'
             : 'Itinerary draft saved successfully!'
         );
       } else {
@@ -1304,6 +1313,22 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
                 type="button"
                 disabled={isCompletedLocked}
                 onClick={() => {
+                  if (!isCompletedLocked) setCurrentStatus('stock');
+                }}
+                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                  isCompletedLocked ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
+                } ${
+                  currentStatus === 'stock'
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : 'text-[#5A5551] hover:bg-[#F9F7F5]'
+                }`}
+              >
+                Stock
+              </button>
+              <button
+                type="button"
+                disabled={isCompletedLocked}
+                onClick={() => {
                   if (!isCompletedLocked) setCurrentStatus('published');
                 }}
                 className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
@@ -1358,6 +1383,23 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
               >
                 <Copy className="w-3.5 h-3.5" />
                 <span>Clone</span>
+              </button>
+            )}
+
+            {(currentStatus === 'stock' || initialRecord?.status === 'stock') && (
+              <button
+                id="btn-save-stock"
+                type="button"
+                disabled={isSaving || isCompletedLocked}
+                onClick={() => handleSaveToServer('stock')}
+                className="flex items-center gap-1.5 px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {isSaving ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Save className="w-3.5 h-3.5" />
+                )}
+                <span>Save Stock</span>
               </button>
             )}
 

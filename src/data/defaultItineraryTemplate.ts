@@ -369,7 +369,7 @@ export interface SavedHikeRecord {
   hikeNumber: string;
   title: string;
   category: 'Overnight Bus Hikes' | 'Subscription Hikes' | 'Day Hikes' | 'Multi Day Treks';
-  status: 'draft' | 'published' | 'archived';
+  status: 'draft' | 'published' | 'archived' | 'stock';
   createdAt: string;
   updatedAt: string;
   authorEmail: string;
