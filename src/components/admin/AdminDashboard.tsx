@@ -97,6 +97,7 @@ import {
   computeNextHikeNumber,
   isHikeCompleted,
 } from '../../adminUtils';
+import { doesRegistrationMatchTrek } from '../../utils/matchingUtils';
 // Firestore methods removed as app now uses Cloudflare D1 for storage
 
 interface AdminDashboardProps {
@@ -2168,7 +2169,7 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
 
   const convertedTreks: Trek[] = useMemo(() => {
     const execOverrides = getAdminEventExecutions();
-    return hikes.filter((h) => h.status !== 'stock').map((h) => {
+    return hikes.filter((h) => h.status !== 'stock' && h.status !== 'draft').map((h) => {
       const d = h.data || ({} as any);
       const hNumClean = String(h.hikeNumber || d.hikeNumber || '').trim();
       const validHNumKey = hNumClean && hNumClean.toUpperCase() !== 'TBD' ? hNumClean : '';
@@ -2274,9 +2275,18 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
 
       if (!trekKey || seenVirtual.has(trekKey.toLowerCase())) return;
 
+      const isPrivateReg =
+        rawHNum.toUpperCase() === 'PRIVATE' ||
+        String(r.trek_name || '').toLowerCase().includes('private');
+
       const isCovered =
         (hNum && existingHikeNums.has(hNum)) ||
-        (rawId && existingIds.has(rawId.toLowerCase()));
+        (rawId && existingIds.has(rawId.toLowerCase())) ||
+        (!isPrivateReg &&
+          !hNum &&
+          convertedTreks.some((t) =>
+            doesRegistrationMatchTrek(r, t, { includeInactiveStatuses: true })
+          ));
 
       if (!isCovered) {
         const resolvedId = rawId || (hNum ? `hike-${hNum}` : `v-${Math.random().toString(36).substring(2, 7)}`);

@@ -350,11 +350,10 @@ export const TrekCard: React.FC<TrekCardProps> = React.memo(({
           <MiniPrayerFlags variant="draped" count={5} />
         </div>
         
-        {/* Price Tag (Hidden for Fixed Multi-Day Treks; Shown for Custom Treks with USD/rate; Filtered for Nepali Citizens vs International Visitors) */}
-        {(!isMultiDay || isCustom) && priceInfo.isAvailable && (() => {
-          const isUsdCustom = isCustom && (String(trek.price || '').toUpperCase().includes('USD') || dbData?.currency === 'USD');
-          const showWhatsappEnquiry = priceInfo.isInternational && !isUsdCustom;
-          const displayTag = isUsdCustom ? String(trek.price) : priceInfo.display;
+        {/* Price Tag (Hidden for Multi-Day Treks and Custom Treks; Shown for all other events; Filtered for Nepali Citizens vs International Visitors) */}
+        {!isMultiDay && !isCustom && priceInfo.isAvailable && (() => {
+          const showWhatsappEnquiry = priceInfo.isInternational;
+          const displayTag = priceInfo.display;
           return (
             <div
               className={`absolute bottom-3 right-3 text-white text-[10px] font-bold px-2 py-1 rounded-md shadow-sm border border-white/20 select-none ${
@@ -365,8 +364,6 @@ export const TrekCard: React.FC<TrekCardProps> = React.memo(({
               title={
                 showWhatsappEnquiry
                   ? 'Click to inquire about international rates on WhatsApp'
-                  : isUsdCustom
-                  ? 'Custom Trek Package Rate'
                   : 'Rate for Nepali Citizens'
               }
               onClick={(e) => {

@@ -228,6 +228,11 @@ export const doesRegistrationMatchTrek = (
     return tHikeDigits === rHikeDigits;
   }
 
+  // 3b. Never match a registration with an explicit hike number to an unnumbered/TBD trek via title/date fallback
+  if ((rHikeToken || rHikeDigits) && !tHikeToken && !tHikeDigits) {
+    return false;
+  }
+
   const tDate = t.date || t.hike_date || t.data?.hikeDate || t.data?.date || t.data?.hike_date;
   const rDate = r.trek_date || r.date;
 

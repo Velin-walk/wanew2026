@@ -346,7 +346,7 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
   const diffBadge = getDifficultyBadge(dbData?.overview?.difficulty || trek.difficulty);
   const isMultiDay = isMultiDayTrek(trek);
   const isCustom = isCustomTrek(trek);
-  const hidePriceTiersForEnquiry = isMultiDay && !(isCustom && dbData?.priceTiers && dbData.priceTiers.length > 0);
+  const hidePriceTiersForEnquiry = isMultiDay || isCustom;
   const whatsappEnquiryUrl = getWhatsAppPriceEnquiryUrl(trek);
   const rawWhatsappGroupLink = String(
     trek.whatsapp_link || dbData?.whatsappLink || (rawCustomData as any)?.whatsapp_link || ''
@@ -1186,9 +1186,11 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
                               <span className="text-xs font-black text-emerald-950">
                                 {tier.label}
                               </span>
-                              <span className="text-[11px] font-bold text-emerald-700 shrink-0">
-                                {dbData?.currency || 'NPR'} {Number(tier.price || 0).toLocaleString()}
-                              </span>
+                              {!hidePriceTiersForEnquiry && (
+                                <span className="text-[11px] font-bold text-emerald-700 shrink-0">
+                                  {dbData?.currency || 'NPR'} {Number(tier.price || 0).toLocaleString()}
+                                </span>
+                              )}
                             </div>
                             <ul className="space-y-1.5">
                               {(tier.includes || []).map((item, idx) => (
@@ -1299,7 +1301,7 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
                     <div key={addon.id || idx} className="p-3 bg-[#FAF8F5] rounded-xl border border-[#E5E1DB] flex items-center justify-between">
                       <span className="text-xs font-bold text-[#1F1F1F]">{addon.name}</span>
                       <span className="text-xs font-black text-[#E08828] font-mono tabular-nums">
-                        {isMultiDay ? (
+                        {hidePriceTiersForEnquiry ? (
                           <a
                             href={whatsappEnquiryUrl}
                             target="_blank"
@@ -1520,7 +1522,7 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
         {/* Bottom Sticky Action Bar */}
         <div className="p-3 sm:p-4 bg-white border-t border-[#E5E1DB] flex items-center justify-between gap-2 sm:gap-3 shrink-0">
           <div className="min-w-0">
-            {isMultiDay ? (
+            {hidePriceTiersForEnquiry ? (
               <a
                 href={whatsappEnquiryUrl}
                 target="_blank"
