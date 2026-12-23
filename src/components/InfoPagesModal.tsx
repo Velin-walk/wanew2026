@@ -2430,37 +2430,6 @@ export const InfoPagesModal: React.FC<InfoPagesModalProps> = ({
                       <p className="text-[11px] text-[#8B8680] leading-relaxed">Sales Head • Bookings • Operations • Logistics • Team Coordination</p>
                     </div>
 
-                    {/* Salina Tamang */}
-                    <div className="p-4 rounded-2xl bg-[#F9F7F5] border-2 border-orange-500/75 hover:border-orange-600 space-y-2.5 transition-all">
-                      <div className="flex items-start justify-between">
-                        <div>
-                          <h4 className="font-bold text-sm text-[#1F1F1F]">Salina Tamang</h4>
-                          <p className="text-[11px] font-bold text-[#E08828]">Sales &amp; Marketing, Office Operations</p>
-                        </div>
-                        <a
-                          href="https://wa.me/9779803568612?text=Hello%20Salina,%20I%20have%20an%20inquiry%20about%20Walk%20Nepal%20Walk."
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-[10px] font-extrabold px-2 py-1 rounded-lg bg-[#25D366]/10 text-[#1b8e44] border border-[#25D366]/20 hover:bg-[#25D366]/20"
-                          title="Chat with Salina on WhatsApp"
-                        >
-                          <MessageSquare className="w-3 h-3" />
-                          <span>WhatsApp</span>
-                        </a>
-                      </div>
-                      <div className="space-y-1 text-xs font-semibold text-[#1F1F1F]">
-                        <div className="flex items-center gap-1.5">
-                          <Phone className="w-3.5 h-3.5 text-[#E08828] shrink-0" />
-                          <a href="tel:+9779803568612" className="hover:text-[#E08828] hover:underline">+977 980-3568612</a>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <Phone className="w-3.5 h-3.5 text-[#E08828] shrink-0" />
-                          <a href="tel:+9779705735061" className="hover:text-[#E08828] hover:underline">+977 970-5735061</a>
-                        </div>
-                      </div>
-                      <p className="text-[11px] text-[#8B8680] leading-relaxed">Customer Support • Content Planning • Partnerships • Accounts &amp; Payments</p>
-                    </div>
-
                     {/* Sundar Gurung */}
                     <div className="p-4 rounded-2xl bg-[#F9F7F5] border-2 border-orange-500/75 hover:border-orange-600 space-y-2.5 transition-all">
                       <div className="flex items-start justify-between">
