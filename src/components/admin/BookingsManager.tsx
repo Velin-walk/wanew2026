@@ -131,6 +131,7 @@ const AutoExpandingNotesTextarea: React.FC<{
   className?: string;
 }> = ({ value, onChange, placeholder, className }) => {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const lastWidthRef = useRef<number>(0);
 
   const adjustHeight = () => {
     const el = textareaRef.current;
@@ -148,11 +149,23 @@ const AutoExpandingNotesTextarea: React.FC<{
   useEffect(() => {
     const el = textareaRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => {
-      adjustHeight();
+    let rafId = 0;
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const nextWidth = Math.round(entry.contentRect.width);
+      if (nextWidth === 0 || nextWidth === lastWidthRef.current) return;
+      lastWidthRef.current = nextWidth;
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        adjustHeight();
+      });
     });
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      cancelAnimationFrame(rafId);
+      observer.disconnect();
+    };
   }, []);
 
   return (
