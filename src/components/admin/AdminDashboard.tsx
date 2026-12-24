@@ -212,6 +212,15 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
   }, [activeTab]);
 
   useEffect(() => {
+    document.documentElement.classList.add('admin-panel-active');
+    document.body.classList.add('admin-panel-active');
+    return () => {
+      document.documentElement.classList.remove('admin-panel-active');
+      document.body.classList.remove('admin-panel-active');
+    };
+  }, []);
+
+  useEffect(() => {
     try {
       sessionStorage.setItem('wnw_admin_system_subtab', systemSubTab);
     } catch {}
@@ -2363,7 +2372,7 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
   }, [convertedTreks, registrations]);
 
   return (
-    <div className="w-full space-y-4">
+    <div className="w-full space-y-4 admin-hover-scope">
       {syncMessage && (
         <div className="bg-[#E6F4EA] border border-[#B7E1CD] text-[#137333] px-4 py-3 rounded-2xl text-xs font-bold animate-in fade-in duration-200">
           {syncMessage}

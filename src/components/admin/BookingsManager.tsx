@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useLayoutEffect, useRef } from 'react';
 import {
   Users,
   Search,
@@ -123,6 +123,51 @@ interface BookingsManagerProps {
 }
 
 const normStr = (s?: string) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+const AutoExpandingNotesTextarea: React.FC<{
+  value: string;
+  onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => void;
+  placeholder?: string;
+  className?: string;
+}> = ({ value, onChange, placeholder, className }) => {
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const adjustHeight = () => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    const cs = window.getComputedStyle(el);
+    const borderY = (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0);
+    el.style.height = `${el.scrollHeight + borderY}px`;
+  };
+
+  useLayoutEffect(() => {
+    adjustHeight();
+  }, [value]);
+
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      adjustHeight();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <textarea
+      ref={textareaRef}
+      rows={1}
+      wrap="soft"
+      value={value}
+      onChange={onChange}
+      placeholder={placeholder}
+      title={value || undefined}
+      className={className}
+    />
+  );
+};
 
 export const buildDefaultPaxDisplayMap = (
   registrations: AdminRegistration[],
@@ -2509,7 +2554,7 @@ export const BookingsManager: React.FC<BookingsManagerProps> = ({
                       )}
                     </div>
                   </th>
-                  <th className="py-1.5 px-2.5 min-w-[160px]">Internal Admin Notes</th>
+                  <th className="py-1.5 px-2.5 min-w-[180px] w-[210px]">Internal Admin Notes</th>
                   {extendedView && (
                     <>
                       <th
@@ -3029,16 +3074,15 @@ export const BookingsManager: React.FC<BookingsManagerProps> = ({
                         </td>
 
                         {/* Internal Admin Notes */}
-                        <td className="py-1.5 px-2.5 align-middle">
+                        <td className="py-1.5 px-2.5 align-middle min-w-[180px] max-w-[240px]">
                           {isSyntheticGuide ? (
                             <span className="text-[10px] text-[#8B8680]">—</span>
                           ) : (
-                            <input
-                              type="text"
+                            <AutoExpandingNotesTextarea
                               value={curNotes}
                               onChange={(e) => handleRowChange(reg.id, 'admin_notes', e.target.value)}
                               placeholder="Edit admin notes..."
-                              className="w-full py-1 px-1.5 bg-[#F9F7F5] border border-[#E5E1DB] rounded-lg text-[11px] font-normal text-[#1F1F1F] placeholder-[#8B8680] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#7ABA42] focus:border-[#7ABA42] transition-colors"
+                              className="w-full block py-1 px-1.5 bg-[#F9F7F5] border border-[#E5E1DB] rounded-lg text-[11px] font-normal leading-snug text-[#1F1F1F] placeholder-[#8B8680] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#7ABA42] focus:border-[#7ABA42] transition-colors resize-none whitespace-pre-wrap break-words overflow-y-auto max-h-28"
                             />
                           )}
                         </td>

@@ -831,12 +831,13 @@ export const AdminEditApplicationModal: React.FC<AdminEditApplicationModalProps>
                   <label className="block text-[10px] font-bold uppercase tracking-wider text-[#78716C] mb-1">
                     Internal Admin Notes
                   </label>
-                  <input
-                    type="text"
+                  <textarea
+                    rows={2}
+                    wrap="soft"
                     value={adminNotes}
                     onChange={(e) => setAdminNotes(e.target.value)}
                     placeholder="Notes visible only to admins"
-                    className="w-full px-2.5 py-1.5 text-xs border border-[#D6D3CD] rounded-lg bg-[#FAF9F6] text-[#1F1F1F] focus:outline-none focus:ring-1 focus:ring-[#7ABA42]"
+                    className="w-full block px-2.5 py-1.5 text-xs leading-snug border border-[#D6D3CD] rounded-lg bg-[#FAF9F6] text-[#1F1F1F] focus:outline-none focus:ring-1 focus:ring-[#7ABA42] resize-y whitespace-pre-wrap break-words"
                   />
                 </div>
               </div>
