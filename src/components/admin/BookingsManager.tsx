@@ -124,6 +124,120 @@ interface BookingsManagerProps {
 
 const normStr = (s?: string) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
+export const buildDefaultPaxDisplayMap = (
+  registrations: AdminRegistration[],
+  treks: Trek[]
+): Map<string, string | number> => {
+  const getEventKey = (reg: AdminRegistration): string => {
+    const isPriv = reg.hike_number === 'PRIVATE' || reg.trek_name?.toLowerCase().includes('private');
+    const matched = !isPriv ? treks.find((t) => doesRegistrationMatchTrek(reg, t)) : undefined;
+    const hDigits = extractHikeNumber(
+      matched?.hike_number && matched.hike_number !== 'TBD' ? matched.hike_number : reg.hike_number
+    );
+    return isPriv
+      ? `private:${normStr(reg.trek_name)}`
+      : hDigits
+      ? `hike:${hDigits}`
+      : matched?.id
+      ? `trek:${matched.id}`
+      : `name:${normStr(reg.trek_name)}`;
+  };
+
+  const normalizeFullName = (name?: string): string =>
+    String(name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+  const getFirstName = (name?: string): string => {
+    const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+    return parts[0] || '';
+  };
+
+  const extractCompanionOf = (reg: AdminRegistration): string => {
+    const remarks = String(reg.person_remarks || (reg as any).list_name || '').trim();
+    const match = remarks.match(/Companion of\s+(.+)$/i);
+    return match ? match[1].trim() : '';
+  };
+
+  const primaryCandidatesByEventName = new Map<string, AdminRegistration[]>();
+  const companionCountsByEventPrimary = new Map<string, number>();
+
+  registrations.forEach((r) => {
+    const eventKey = getEventKey(r);
+    const companionOf = extractCompanionOf(r);
+    if (companionOf) {
+      const key = `${eventKey}|${normalizeFullName(companionOf)}`;
+      companionCountsByEventPrimary.set(key, (companionCountsByEventPrimary.get(key) || 0) + 1);
+    } else {
+      const key = `${eventKey}|${normalizeFullName(r.full_name)}`;
+      const arr = primaryCandidatesByEventName.get(key) || [];
+      arr.push(r);
+      primaryCandidatesByEventName.set(key, arr);
+    }
+  });
+
+  const result = new Map<string, string | number>();
+
+  registrations.forEach((r) => {
+    const raw = r.paxCount !== undefined ? r.paxCount : (r as any).pax ?? 1;
+    if (typeof raw === 'string' && raw.trim() !== '' && isNaN(Number(raw))) {
+      result.set(r.id, raw);
+      return;
+    }
+
+    const numericPax = Math.max(1, Number(raw) || 1);
+    const eventKey = getEventKey(r);
+    const companionOf = extractCompanionOf(r);
+
+    if (companionOf && numericPax === 1) {
+      const lookupKey = `${eventKey}|${normalizeFullName(companionOf)}`;
+      const candidates = primaryCandidatesByEventName.get(lookupKey) || [];
+      const compEmail = String(r.email || r.email_address || r.user_email || '').trim().toLowerCase();
+      const compEmergency = cleanPhoneDigits(r.emergency_contact || r.emergency_backup_contact || '');
+
+      const matchedPrimary =
+        candidates.find((c) => {
+          const cEmail = String(c.email || c.email_address || c.user_email || '').trim().toLowerCase();
+          const cPhone = cleanPhoneDigits(c.phone || c.whatsapp || c.whatsapp_number || '');
+          return (compEmail && cEmail && compEmail === cEmail) || (compEmergency && cPhone && compEmergency === cPhone);
+        }) || candidates[0];
+
+      const primaryRawPax = matchedPrimary
+        ? Number(matchedPrimary.paxCount ?? (matchedPrimary as any).pax ?? 1)
+        : 1;
+      const linkedCompanionCount = companionCountsByEventPrimary.get(lookupKey) || 1;
+      const groupSize =
+        !isNaN(primaryRawPax) && primaryRawPax > 1
+          ? primaryRawPax
+          : 1 + linkedCompanionCount;
+      const primaryFirstName = getFirstName(matchedPrimary?.full_name || companionOf);
+
+      result.set(r.id, primaryFirstName ? `${groupSize} ${primaryFirstName}` : groupSize);
+      return;
+    }
+
+    const primaryKey = `${eventKey}|${normalizeFullName(r.full_name)}`;
+    const linkedCompanionCount = companionCountsByEventPrimary.get(primaryKey) || 0;
+    const teamMembersCount = Array.isArray(r.team_members) ? r.team_members.length : 0;
+    const groupSize =
+      numericPax > 1
+        ? numericPax
+        : teamMembersCount > 0
+        ? 1 + teamMembersCount
+        : linkedCompanionCount > 0
+        ? 1 + linkedCompanionCount
+        : 1;
+
+    if (groupSize > 1) {
+      const firstName = getFirstName(r.full_name);
+      result.set(r.id, firstName ? `${groupSize} ${firstName}` : groupSize);
+      return;
+    }
+
+    result.set(r.id, numericPax);
+  });
+
+  return result;
+};
+
 export const resolveTrekGuides = (
   trekObj?: Trek,
   regs?: AdminRegistration[]
@@ -1002,6 +1116,18 @@ export const BookingsManager: React.FC<BookingsManagerProps> = ({
     return dups;
   }, [registrations, treks, rowDrafts]);
 
+  const defaultPaxDisplayMap = useMemo(
+    () => buildDefaultPaxDisplayMap(registrations, treks),
+    [registrations, treks]
+  );
+
+  const getDefaultPaxDisplay = (reg: AdminRegistration): string | number => {
+    if (defaultPaxDisplayMap.has(reg.id)) {
+      return defaultPaxDisplayMap.get(reg.id)!;
+    }
+    return reg.paxCount !== undefined ? reg.paxCount : (reg as any).pax ?? 1;
+  };
+
   // Private vs Public counts
   const privateCount = registrations.filter(
     (r) => r.hike_number === 'PRIVATE' || r.trek_name?.toLowerCase().includes('private')
@@ -1124,8 +1250,8 @@ export const BookingsManager: React.FC<BookingsManagerProps> = ({
         valA = boolA ? 1 : 0;
         valB = boolB ? 1 : 0;
       } else if (sortField === 'pax') {
-        valA = draftA.paxCount !== undefined ? draftA.paxCount : (a.paxCount ?? (a as any).pax ?? 1);
-        valB = draftB.paxCount !== undefined ? draftB.paxCount : (b.paxCount ?? (b as any).pax ?? 1);
+        valA = draftA.paxCount !== undefined ? draftA.paxCount : getDefaultPaxDisplay(a);
+        valB = draftB.paxCount !== undefined ? draftB.paxCount : getDefaultPaxDisplay(b);
       } else if (sortField === 'status') {
         valA = String(draftA.status ?? a.status ?? 'Confirmed').toLowerCase();
         valB = String(draftB.status ?? b.status ?? 'Confirmed').toLowerCase();
@@ -2277,7 +2403,7 @@ export const BookingsManager: React.FC<BookingsManagerProps> = ({
                   </th>
                   <th
                     onClick={() => handleSort('pax')}
-                    className="py-1.5 px-1.5 w-[65px] cursor-pointer hover:bg-[#F2ECE4] transition-colors select-none group text-center"
+                    className="py-1.5 px-1.5 w-[78px] cursor-pointer hover:bg-[#F2ECE4] transition-colors select-none group text-center"
                     title="Click to sort by Pax"
                   >
                     <div className="flex items-center justify-center gap-1">
@@ -2455,7 +2581,7 @@ export const BookingsManager: React.FC<BookingsManagerProps> = ({
                   const draft = rowDrafts[reg.id] || {};
                   const curPhoneCall = draft.phone_call !== undefined ? Boolean(draft.phone_call) : Boolean(reg.phone_call);
                   const curWhatsAppGroup = draft.whatsapp_group !== undefined ? Boolean(draft.whatsapp_group) : Boolean(reg.whatsapp_group);
-                  const curPax = draft.paxCount !== undefined ? draft.paxCount : (reg.paxCount !== undefined ? reg.paxCount : (reg as any).pax ?? 1);
+                  const curPax = draft.paxCount !== undefined ? draft.paxCount : getDefaultPaxDisplay(reg);
                   const curStatus = draft.status !== undefined ? draft.status : (reg.status === 'Pending' || reg.status === 'Double Registration' ? 'Duplicate' : reg.status || 'Confirmed');
                   const curPayment = draft.payment_status !== undefined ? draft.payment_status : reg.payment_status || 'Unpaid';
                   const curPaidAmount = draft.paid_amount !== undefined ? draft.paid_amount : reg.paid_amount ?? '';
@@ -2779,7 +2905,7 @@ export const BookingsManager: React.FC<BookingsManagerProps> = ({
                         </td>
 
                         {/* Pax Count (Directly editable like admin notes) */}
-                        <td className="py-1.5 px-1.5 align-middle w-[65px]">
+                        <td className="py-1.5 px-1.5 align-middle w-[78px]">
                           {isSyntheticGuide ? (
                             <div className="text-center text-[11px] font-semibold text-[#5A5551]">1</div>
                           ) : (

@@ -29,6 +29,7 @@ import {
 import { Trek } from '../../types';
 import {
   AdminRegistration,
+  buildDefaultPaxDisplayMap,
   doesRegistrationMatchTrek,
   normalizeGuideCompare,
   resolveTrekGuides,
@@ -84,11 +85,6 @@ type SortCol =
   | 'medical'
   | 'totalHikes';
 
-const getRegPaxDisplay = (r: AdminRegistration): string | number => {
-  const raw = r.paxCount !== undefined && r.paxCount !== '' ? r.paxCount : (r as any).pax;
-  if (raw === undefined || raw === null || String(raw).trim() === '') return 1;
-  return raw;
-};
 
 const isGenericTitle = (name?: string): boolean => {
   if (!name) return true;
@@ -818,6 +814,21 @@ export const CoordinatorHub: React.FC<CoordinatorHubProps> = ({
     }));
   }, [trekRosterWithGuides]);
 
+  const defaultPaxDisplayMap = useMemo(
+    () => buildDefaultPaxDisplayMap(registrations, treks),
+    [registrations, treks]
+  );
+
+  const getRegPaxDisplay = (r: AdminRegistration): string | number => {
+    if ((r as any)._isSyntheticGuide) return 1;
+    if (defaultPaxDisplayMap.has(r.id)) {
+      return defaultPaxDisplayMap.get(r.id)!;
+    }
+    const raw = r.paxCount !== undefined && r.paxCount !== '' ? r.paxCount : (r as any).pax;
+    if (raw === undefined || raw === null || String(raw).trim() === '') return 1;
+    return raw;
+  };
+
   // Table Filtering & Sorting
   const filteredAndSortedRegistrations = useMemo(() => {
     let result = [...trekRosterWithGuides];
@@ -898,7 +909,7 @@ export const CoordinatorHub: React.FC<CoordinatorHubProps> = ({
     });
 
     return result;
-  }, [trekRosterWithGuides, tableFilter, sortCol, sortAsc, leaderboardPhoneMap]);
+  }, [trekRosterWithGuides, tableFilter, sortCol, sortAsc, leaderboardPhoneMap, defaultPaxDisplayMap]);
 
   const totalRows = filteredAndSortedRegistrations.length;
   const totalPages = Math.ceil(totalRows / pageSize) || 1;
@@ -1892,7 +1903,7 @@ export const CoordinatorHub: React.FC<CoordinatorHubProps> = ({
         ctx.fillStyle = '#1F2937';
         ctx.font = '700 12px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(String(getRegPaxDisplay(r)), colPaxX, midY);
+        ctx.fillText(fitText(String(getRegPaxDisplay(r)), 80), colPaxX, midY);
 
         // TOTAL HIKES
         const hikesVal = String(

@@ -1440,6 +1440,23 @@ export const ItineraryModal: React.FC<ItineraryModalProps> = ({
                 </div>
               ))}
             </div>
+
+            <div className="mt-4 rounded-2xl border border-[#FDBA74]/60 bg-gradient-to-r from-[#FFF7ED] via-[#FFFBEB] to-[#F2FAE9] px-5 py-4 text-center shadow-2xs">
+              <div className="mx-auto mb-2 flex items-center justify-center gap-2">
+                <span className="h-[2px] w-8 rounded-full bg-[#FF6600]/45" />
+                <span className="h-1.5 w-1.5 rounded-full bg-[#7ABA42]" />
+                <span className="h-[2px] w-8 rounded-full bg-[#7ABA42]/55" />
+              </div>
+              <p className="text-lg sm:text-2xl font-black tracking-wider uppercase leading-snug">
+                <span className="block text-[#FF6600]">GOING TOGETHER,</span>
+                <span className="block text-[#16A34A]">HELPING EACH OTHER</span>
+              </p>
+              <div className="mx-auto mt-2 flex items-center justify-center gap-2">
+                <span className="h-[2px] w-8 rounded-full bg-[#7ABA42]/55" />
+                <span className="h-1.5 w-1.5 rounded-full bg-[#FF6600]" />
+                <span className="h-[2px] w-8 rounded-full bg-[#FF6600]/45" />
+              </div>
+            </div>
           </section>
 
           {/* SECTION 7: FREQUENTLY ASKED QUESTIONS */}
