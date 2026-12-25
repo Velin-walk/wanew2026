@@ -76,6 +76,7 @@ export interface AdminRegistration {
   whatsapp_number?: string;
   email: string;
   paxCount?: number | string;
+  pax_manual_override?: boolean;
   emergency_contact?: string;
   emergency_backup_contact?: string;
   profession?: string;
@@ -235,6 +236,11 @@ export const buildDefaultPaxDisplayMap = (
   const result = new Map<string, string | number>();
 
   registrations.forEach((r) => {
+    if (r.pax_manual_override && r.paxCount !== undefined && String(r.paxCount).trim() !== '') {
+      result.set(r.id, r.paxCount);
+      return;
+    }
+
     const raw = r.paxCount !== undefined ? r.paxCount : (r as any).pax ?? 1;
     if (typeof raw === 'string' && raw.trim() !== '' && isNaN(Number(raw))) {
       result.set(r.id, raw);
@@ -1656,10 +1662,12 @@ export const BookingsManager: React.FC<BookingsManagerProps> = ({
 
   const handleSaveRow = async (reg: AdminRegistration) => {
     const draft = rowDrafts[reg.id];
-    const rawPax = draft?.paxCount !== undefined ? draft.paxCount : (reg.paxCount ?? (reg as any).pax ?? 1);
+    const hasManualPaxEdit = draft?.paxCount !== undefined;
+    const rawPax = hasManualPaxEdit ? draft.paxCount : (reg.paxCount ?? (reg as any).pax ?? 1);
     const resolvedPax = rawPax; // Allow both number and string
     const updates: Partial<AdminRegistration> = {
       paxCount: resolvedPax,
+      ...(hasManualPaxEdit ? { pax_manual_override: true } : {}),
       phone_call: draft?.phone_call !== undefined ? Boolean(draft.phone_call) : Boolean(reg.phone_call),
       whatsapp_group: draft?.whatsapp_group !== undefined ? Boolean(draft.whatsapp_group) : Boolean(reg.whatsapp_group),
       status: draft?.status !== undefined ? draft.status : reg.status || 'Confirmed',
@@ -1703,9 +1711,11 @@ export const BookingsManager: React.FC<BookingsManagerProps> = ({
       await Promise.all(
         draftEntries.map(async ([regId, draft]) => {
           const reg = registrations.find((r) => r.id === regId);
-          const rawPax = draft?.paxCount !== undefined ? draft.paxCount : (reg?.paxCount ?? (reg as any)?.pax ?? 1);
+          const hasManualPaxEdit = draft?.paxCount !== undefined;
+          const rawPax = hasManualPaxEdit ? draft.paxCount : (reg?.paxCount ?? (reg as any)?.pax ?? 1);
           const updates: Partial<AdminRegistration> = {
             paxCount: rawPax,
+            ...(hasManualPaxEdit ? { pax_manual_override: true } : {}),
             phone_call: draft?.phone_call !== undefined ? Boolean(draft.phone_call) : Boolean(reg?.phone_call),
             whatsapp_group: draft?.whatsapp_group !== undefined ? Boolean(draft.whatsapp_group) : Boolean(reg?.whatsapp_group),
             status: draft?.status !== undefined ? draft.status : reg?.status || 'Confirmed',

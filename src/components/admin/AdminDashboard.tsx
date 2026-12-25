@@ -83,7 +83,7 @@ import {
   normalizeBookingProcessSteps
 } from '../../data/defaultItineraryTemplate';
 import { Trek } from '../../types';
-import { collection, query, orderBy, limit, onSnapshot } from 'firebase/firestore';
+import { collection, doc, getDoc, setDoc, query, orderBy, limit, onSnapshot } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import {
   isFullAdminEmail,
@@ -506,6 +506,40 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
     };
   }, [activeTab, isCoordinatorOnly]);
 
+  const LOCAL_PAX_OVERRIDES_KEY = 'wnw_admin_pax_overrides';
+  const sessionPaxOverridesRef = useRef<Record<string, string | number>>({});
+
+  const readLocalPaxOverrides = (): Record<string, string | number> => {
+    try {
+      const raw = localStorage.getItem(LOCAL_PAX_OVERRIDES_KEY);
+      if (!raw) return { ...sessionPaxOverridesRef.current };
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? { ...parsed, ...sessionPaxOverridesRef.current } : { ...sessionPaxOverridesRef.current };
+    } catch {
+      return { ...sessionPaxOverridesRef.current };
+    }
+  };
+
+  const persistPaxOverride = (regId: string, val: string | number) => {
+    const key = String(regId);
+    sessionPaxOverridesRef.current[key] = val;
+    try {
+      const current = readLocalPaxOverrides();
+      current[key] = val;
+      localStorage.setItem(LOCAL_PAX_OVERRIDES_KEY, JSON.stringify(current));
+    } catch {}
+    try {
+      setDoc(
+        doc(db, 'pwa_metrics', 'booking_pax_overrides'),
+        {
+          overrides: { [key]: val },
+          updatedAt: new Date().toISOString(),
+        },
+        { merge: true }
+      ).catch(() => {});
+    } catch {}
+  };
+
   const fetchRegistrations = async (opts?: { silent?: boolean }) => {
     if (isFetchingRegsRef.current) return;
     isFetchingRegsRef.current = true;
@@ -515,6 +549,21 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
     }
     let loaded: AdminRegistration[] = [];
     let fetchedSuccessfully = false;
+
+    const localOverrides = readLocalPaxOverrides();
+    let mergedPaxOverrides: Record<string, string | number> = { ...localOverrides };
+    try {
+      const paxDocSnap = await getDoc(doc(db, 'pwa_metrics', 'booking_pax_overrides'));
+      if (paxDocSnap.exists()) {
+        const remoteOverrides = paxDocSnap.data()?.overrides;
+        if (remoteOverrides && typeof remoteOverrides === 'object') {
+          mergedPaxOverrides = { ...localOverrides, ...remoteOverrides, ...sessionPaxOverridesRef.current };
+          try {
+            localStorage.setItem(LOCAL_PAX_OVERRIDES_KEY, JSON.stringify(mergedPaxOverrides));
+          } catch {}
+        }
+      }
+    } catch {}
 
     // 1. Fetch registrations + bookings_roster (including phone_call / whatsapp_group) from Cloudflare Worker API
     try {
@@ -581,8 +630,12 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
               '';
             const resolvedDate = rawDate || hist?.hike_date || '';
 
+            const regId = String(r.id || r.registration_id || Math.random());
+            const hasManualPaxOverride = Object.prototype.hasOwnProperty.call(mergedPaxOverrides, regId);
+            const manualPaxVal = hasManualPaxOverride ? mergedPaxOverrides[regId] : undefined;
+
             return {
-              id: String(r.id || r.registration_id || Math.random()),
+              id: regId,
               trek_id: r.trek_id || r.hike_number || r.hikeNumber || (hNum ? `hike-${hNum}` : ''),
               hike_number: r.hike_number || r.hikeNumber || hNum || r.trek_id || '',
               trek_name: resolvedName,
@@ -592,11 +645,15 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
               whatsapp: r.whatsapp || r.whatsapp_number || r.phone || r.contact || '',
               email: r.email_address || r.email || r.user_email || '',
               paxCount: (() => {
+                if (hasManualPaxOverride && manualPaxVal !== undefined && String(manualPaxVal).trim() !== '') {
+                  return manualPaxVal;
+                }
                 const raw = r.pax ?? r.paxCount ?? r.pax_count;
                 if (raw === undefined || raw === null || String(raw).trim() === '') return 1;
                 const num = Number(raw);
                 return !isNaN(num) && num > 0 ? num : String(raw).trim();
               })(),
+              ...(hasManualPaxOverride ? { pax_manual_override: true } : {}),
               emergency_contact: r.emergency_contact || r.emergencyContact || r.emergency_backup_contact || '',
               profession: r.profession || '',
               fitness: r.fitness || r.fitness_level || '',
@@ -738,18 +795,23 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
   const handleUpdateRegistration = async (id: string, updates: Partial<AdminRegistration>) => {
     const activeDevice = getAdminDeviceMetadata();
     const rawUpdatedPax = updates.paxCount !== undefined ? updates.paxCount : (updates as any).pax;
+    const isManualPaxEdit = Boolean(updates.pax_manual_override);
+    const trimmedPaxStr = rawUpdatedPax !== undefined ? String(rawUpdatedPax).trim() : '';
+    const parsedPaxNum = rawUpdatedPax !== undefined ? Number(trimmedPaxStr) : NaN;
+    const parsedIntPax = rawUpdatedPax !== undefined ? parseInt(trimmedPaxStr, 10) : NaN;
     const normalizedUpdatedPax =
       rawUpdatedPax !== undefined
-        ? Math.max(1, parseInt(String(rawUpdatedPax), 10) || 1)
+        ? (!isNaN(parsedIntPax) && parsedIntPax >= 0 ? parsedIntPax : 1)
         : undefined;
     const displayUpdatedPax =
       rawUpdatedPax !== undefined
-        ? (typeof rawUpdatedPax === 'string' && rawUpdatedPax.trim() !== '' && isNaN(Number(rawUpdatedPax))
-            ? rawUpdatedPax.trim()
-            : normalizedUpdatedPax)
+        ? (trimmedPaxStr !== ''
+            ? (!isNaN(parsedPaxNum) && parsedPaxNum >= 0 ? parsedPaxNum : trimmedPaxStr)
+            : 1)
         : undefined;
-    const normalizedUpdates: any = {
-      ...updates,
+    const { pax_manual_override: _omitOverrideFlag, ...cleanUpdates } = updates;
+    const apiPayload: any = {
+      ...cleanUpdates,
       ...(normalizedUpdatedPax !== undefined ? { pax: normalizedUpdatedPax, paxCount: displayUpdatedPax } : {}),
       email: updates.email || updates.email_address,
       email_address: updates.email_address || updates.email,
@@ -784,12 +846,21 @@ export default function AdminDashboard({ currentUserEmail }: AdminDashboardProps
     const res = await apiFetch(`registrations/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(normalizedUpdates),
+      body: JSON.stringify(apiPayload),
     });
     if (!res.ok) {
       const errJson = await res.json().catch(() => null);
       throw new Error(errJson?.error || `Failed to save booking update (${res.status})`);
     }
+
+    if (isManualPaxEdit && displayUpdatedPax !== undefined) {
+      persistPaxOverride(id, displayUpdatedPax);
+    }
+
+    const normalizedUpdates: any = {
+      ...apiPayload,
+      ...(isManualPaxEdit ? { pax_manual_override: true } : {}),
+    };
 
     setRegistrations((prev) =>
       prev.map((r) => (String(r.id) === String(id) ? { ...r, ...normalizedUpdates } : r))

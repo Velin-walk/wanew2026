@@ -189,6 +189,8 @@ export const AdminEditApplicationModal: React.FC<AdminEditApplicationModalProps>
       const totalPax =
         teamMembers.length > 0
           ? 1 + teamMembers.length
+          : registration.pax_manual_override && registration.paxCount !== undefined
+          ? registration.paxCount
           : isGroup === 'Group'
           ? existingPax
           : 1;
