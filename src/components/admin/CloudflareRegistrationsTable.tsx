@@ -20,7 +20,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { apiFetch } from '../../services/api';
-import { getGenderTextColorClass } from '../../adminUtils';
+import { formatAdminGender, getGenderTextColorClass } from '../../adminUtils';
 
 interface CloudflareRegistrationsTableProps {
   registrations: any[];
@@ -590,6 +590,8 @@ export const CloudflareRegistrationsTable: React.FC<CloudflareRegistrationsTable
                                   <span className="text-stone-300 italic font-sans text-[11px]">
                                     null
                                   </span>
+                                ) : col.key === 'gender' ? (
+                                  formatAdminGender(String(rawVal), String(rawVal))
                                 ) : (
                                   String(rawVal)
                                 )}
@@ -706,6 +708,8 @@ export const CloudflareRegistrationsTable: React.FC<CloudflareRegistrationsTable
                             <span className="text-stone-300 italic font-mono text-xs">
                               null
                             </span>
+                          ) : col.key === 'gender' ? (
+                            formatAdminGender(String(val), String(val))
                           ) : (
                             String(val)
                           )}

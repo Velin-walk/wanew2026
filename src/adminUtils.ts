@@ -595,6 +595,15 @@ export const getGenderCategory = (gender?: string | null): 'female' | 'male' | '
   return 'other';
 };
 
+export const formatAdminGender = (gender?: string | null, fallback = ''): string => {
+  const raw = String(gender || '').trim();
+  if (!raw) return fallback;
+  const cat = getGenderCategory(raw);
+  if (cat === 'female') return 'F';
+  if (cat === 'male') return 'M';
+  return raw;
+};
+
 export const getGenderTextColorClass = (
   gender?: string | null,
   fallback = 'text-stone-700'

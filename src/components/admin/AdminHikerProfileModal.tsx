@@ -31,7 +31,7 @@ import { Trek } from '../../types';
 import { HikerStats, HikerCompletedEvent } from '../../types/leaderboard';
 import { apiFetch, fetchLeaderboardData } from '../../services/api';
 import { cleanPhoneDigits, matchesPhone } from '../../utils/matchingUtils';
-import { getGenderTextColorClass } from '../../adminUtils';
+import { formatAdminGender, getGenderTextColorClass } from '../../adminUtils';
 
 /**
  * Match a hiker/guide name to their Leaderboard record without loose substring collisions
@@ -665,13 +665,14 @@ export const AdminHikerProfileModal: React.FC<AdminHikerProfileModalProps> = ({
   // Extract Gender and Age Range (merged without duplication)
   const primaryGender =
     hikerRegistrations.find((r) => r.gender)?.gender || userIdentity?.profile?.gender || '';
+  const displayPrimaryGender = formatAdminGender(primaryGender);
   const primaryAgeGroup =
     hikerRegistrations.find((r) => r.age_group)?.age_group || userIdentity?.profile?.age_group || '';
   const genderAgeLabel =
-    primaryGender && primaryAgeGroup
-      ? `${primaryGender} (${primaryAgeGroup})`
-      : primaryGender
-      ? primaryGender
+    displayPrimaryGender && primaryAgeGroup
+      ? `${displayPrimaryGender} (${primaryAgeGroup})`
+      : displayPrimaryGender
+      ? displayPrimaryGender
       : primaryAgeGroup
       ? `Age ${primaryAgeGroup}`
       : '';
@@ -1119,7 +1120,7 @@ export const AdminHikerProfileModal: React.FC<AdminHikerProfileModalProps> = ({
                                     {m.full_name && <span>{m.full_name}</span>}
                                     {m.gender && (
                                       <span className={`font-semibold ${getGenderTextColorClass(m.gender, '')}`}>
-                                        {m.full_name ? ` (${m.gender})` : m.gender}
+                                        {m.full_name ? ` (${formatAdminGender(m.gender)})` : formatAdminGender(m.gender)}
                                       </span>
                                     )}
                                     {mIdx < arr.length - 1 ? ', ' : ''}

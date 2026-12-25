@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Trek, TeamMember } from '../../types';
 import { AdminRegistration } from './BookingsManager';
 import { MiniPrayerFlags } from '../NepaliPrayerFlags';
-import { getGenderTextColorClass } from '../../adminUtils';
+import { formatAdminGender, getGenderTextColorClass } from '../../adminUtils';
 import {
   X,
   User,
@@ -501,7 +501,7 @@ export const AdminEditApplicationModal: React.FC<AdminEditApplicationModalProps>
                   >
                     {genderOptions.map((g) => (
                       <option key={g} value={g} className={getGenderTextColorClass(g, 'text-[#1F1F1F]')}>
-                        {g}
+                        {formatAdminGender(g)}
                       </option>
                     ))}
                   </select>
@@ -580,7 +580,7 @@ export const AdminEditApplicationModal: React.FC<AdminEditApplicationModalProps>
                           >
                             {genderOptions.map((g) => (
                               <option key={g} value={g} className={getGenderTextColorClass(g, 'text-[#1F1F1F]')}>
-                                {g}
+                                {formatAdminGender(g)}
                               </option>
                             ))}
                           </select>

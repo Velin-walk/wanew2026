@@ -45,7 +45,7 @@ import { AdminRegistration } from './BookingsManager';
 import { HISTORICAL_TREKS } from '../../data/historicalTreks';
 import { fetchLeaderboardData } from '../../services/api';
 import { DEFAULT_GUIDES, getGuidesSettings } from '../../services/guidesService';
-import { getGenderTextColorClass } from '../../adminUtils';
+import { formatAdminGender, getGenderTextColorClass } from '../../adminUtils';
 import {
   cleanPhoneDigits,
   doesRegistrationMatchTrek,
@@ -1508,11 +1508,11 @@ export const AdminReportsDashboard: React.FC<AdminReportsDashboardProps> = ({
                 <div className="flex items-center justify-between text-[11px] font-bold">
                   <span className="flex items-center gap-1 text-blue-700">
                     <span className="w-2.5 h-2.5 rounded-full bg-blue-600" />
-                    Male ({Math.round((metrics.genderCounts.male / metrics.genderCounts.total) * 100)}%)
+                    M ({Math.round((metrics.genderCounts.male / metrics.genderCounts.total) * 100)}%)
                   </span>
                   <span className="flex items-center gap-1 text-purple-700">
                     <span className="w-2.5 h-2.5 rounded-full bg-purple-600" />
-                    Female ({Math.round((metrics.genderCounts.female / metrics.genderCounts.total) * 100)}%)
+                    F ({Math.round((metrics.genderCounts.female / metrics.genderCounts.total) * 100)}%)
                   </span>
                 </div>
               </div>
@@ -1747,7 +1747,7 @@ export const AdminReportsDashboard: React.FC<AdminReportsDashboardProps> = ({
                     type="button"
                     onClick={() => handleSortToggle('gender_m', 'desc')}
                     className="group inline-flex items-center justify-center gap-0.5 hover:text-blue-900 cursor-pointer"
-                    title="Sort by Male count"
+                    title="Sort by M count"
                   >
                     <span>M</span>
                     {renderSortIcon('gender_m')}
@@ -1758,7 +1758,7 @@ export const AdminReportsDashboard: React.FC<AdminReportsDashboardProps> = ({
                     type="button"
                     onClick={() => handleSortToggle('gender_f', 'desc')}
                     className="group inline-flex items-center justify-center gap-0.5 hover:text-purple-900 cursor-pointer"
-                    title="Sort by Female count"
+                    title="Sort by F count"
                   >
                     <span>F</span>
                     {renderSortIcon('gender_f')}
@@ -1937,7 +1937,7 @@ export const AdminReportsDashboard: React.FC<AdminReportsDashboardProps> = ({
                           type="button"
                           onClick={() => setDetailModal({ item, type: 'gender_male' })}
                           className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-blue-50/90 hover:bg-blue-100 border border-blue-200/80 text-blue-700 font-bold cursor-pointer transition-colors"
-                          title="View male hikers"
+                          title="View M hikers"
                         >
                           <span>{item.genders.male.count}</span>
                           <span className="text-[10px] text-blue-600/80 font-normal">
@@ -1954,7 +1954,7 @@ export const AdminReportsDashboard: React.FC<AdminReportsDashboardProps> = ({
                           type="button"
                           onClick={() => setDetailModal({ item, type: 'gender_female' })}
                           className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-700 font-bold cursor-pointer transition-colors"
-                          title="View female hikers"
+                          title="View F hikers"
                         >
                           <span className="text-purple-700 font-extrabold">{item.genders.female.count}</span>
                           <span className="text-[10px] text-purple-600/80 font-normal">
@@ -2177,8 +2177,8 @@ export const AdminReportsDashboard: React.FC<AdminReportsDashboardProps> = ({
             case 'revenue': return 'Revenue & Payment Breakdown';
             case 'returning': return `Returning Hikers (${item.returningCount})`;
             case 'new': return `New Hikers (${item.newCount})`;
-            case 'gender_male': return `Male Hikers (${item.genders.male.count})`;
-            case 'gender_female': return `Female Hikers (${item.genders.female.count})`;
+            case 'gender_male': return `M Hikers (${item.genders.male.count})`;
+            case 'gender_female': return `F Hikers (${item.genders.female.count})`;
             case 'gender_nb': return `Non-Binary / Unspecified Hikers (${item.genders.nb.count})`;
             case 'age_under20': return `Age Group <20 (${item.ageGroups.under20.count})`;
             case 'age_20to30': return `Age Group 20-30 (${item.ageGroups.age20to30.count})`;
@@ -2230,7 +2230,7 @@ export const AdminReportsDashboard: React.FC<AdminReportsDashboardProps> = ({
                         )}
                         {r.gender && (
                           <span className={`font-semibold ${getGenderTextColorClass(r.gender, 'text-[#8B8680]')}`}>
-                            {r.gender}
+                            {formatAdminGender(r.gender)}
                           </span>
                         )}
                         {r.age_group && <span>{r.age_group}</span>}
@@ -2379,8 +2379,8 @@ export const AdminReportsDashboard: React.FC<AdminReportsDashboardProps> = ({
                   'No first-time hikers found for this event.'
                 )}
 
-                {type === 'gender_male' && renderHikerList(details?.genderRegs.male || [], 'No male hikers found.')}
-                {type === 'gender_female' && renderHikerList(details?.genderRegs.female || [], 'No female hikers found.')}
+                {type === 'gender_male' && renderHikerList(details?.genderRegs.male || [], 'No M hikers found.')}
+                {type === 'gender_female' && renderHikerList(details?.genderRegs.female || [], 'No F hikers found.')}
                 {type === 'gender_nb' && renderHikerList(details?.genderRegs.nb || [], 'No non-binary / unspecified hikers found.')}
 
                 {type === 'age_under20' && renderHikerList(details?.ageGroupRegs.under20 || [], 'No hikers under 20 found.')}

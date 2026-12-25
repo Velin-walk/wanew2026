@@ -4,6 +4,7 @@ import { triggerHaptic } from '../utils/haptics';
 import { MiniPrayerFlags } from './NepaliPrayerFlags';
 import { useCitizenPricing, isNepalPhoneNumber } from '../hooks/useCitizenPricing';
 import { isMultiDayTrek, isCustomTrek } from '../utils/trekUtils';
+import { formatAdminGender } from '../adminUtils';
 import {
   X,
   MapPin,
@@ -1275,7 +1276,7 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                     >
                       {genderOptions.map((g) => (
                         <option key={g} value={g}>
-                          {g}
+                          {isAdminProxy ? formatAdminGender(g) : g}
                         </option>
                       ))}
                     </select>
@@ -1352,7 +1353,7 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                             >
                               {genderOptions.map((g) => (
                                 <option key={g} value={g}>
-                                  {g}
+                                  {isAdminProxy ? formatAdminGender(g) : g}
                                 </option>
                               ))}
                             </select>
@@ -1668,7 +1669,7 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                         Party &amp; Profile
                       </span>
                       <span className="font-medium text-[#1F1F1F]">
-                        {gender || 'Not specified'} · {ageGroup || 'Not specified'} · {isGroup}
+                        {(isAdminProxy ? formatAdminGender(gender) : gender) || 'Not specified'} · {ageGroup || 'Not specified'} · {isGroup}
                       </span>
                     </div>
 
@@ -1749,7 +1750,7 @@ export const RegistrationModal: React.FC<RegistrationModalProps> = ({
                                 </span>
                               </div>
                               <span className="text-[#4F8330] text-[11px] font-semibold">
-                                {m.gender || 'Female'} · {m.age_group || '20-30'}
+                                {(isAdminProxy ? formatAdminGender(m.gender || 'Female') : m.gender || 'Female')} · {m.age_group || '20-30'}
                               </span>
                             </div>
                           ))}

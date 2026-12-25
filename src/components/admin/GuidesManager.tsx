@@ -541,7 +541,7 @@ export const GuidesManager: React.FC<GuidesManagerProps> = ({
                 : 'bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200'
             }`}
           >
-            Male
+            M
           </button>
           <button
             type="button"
@@ -552,7 +552,7 @@ export const GuidesManager: React.FC<GuidesManagerProps> = ({
                 : 'bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200'
             }`}
           >
-            Female
+            F
           </button>
         </div>
       </div>
@@ -771,8 +771,8 @@ export const GuidesManager: React.FC<GuidesManagerProps> = ({
                       'text-[#1F1F1F]'
                     )}`}
                   >
-                    <option value="Male" className="text-blue-700 font-bold">Male</option>
-                    <option value="Female" className="text-purple-700 font-bold">Female</option>
+                    <option value="Male" className="text-blue-700 font-bold">M</option>
+                    <option value="Female" className="text-purple-700 font-bold">F</option>
                   </select>
                 </div>
               </div>
@@ -906,8 +906,8 @@ export const GuidesManager: React.FC<GuidesManagerProps> = ({
                       'text-[#1F1F1F]'
                     )}`}
                   >
-                    <option value="Male" className="text-blue-700 font-bold">Male</option>
-                    <option value="Female" className="text-purple-700 font-bold">Female</option>
+                    <option value="Male" className="text-blue-700 font-bold">M</option>
+                    <option value="Female" className="text-purple-700 font-bold">F</option>
                   </select>
                 </div>
               </div>

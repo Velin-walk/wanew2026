@@ -42,6 +42,7 @@ import { HikerStats } from '../../types/leaderboard';
 import { AdminHikerProfileModal } from './AdminHikerProfileModal';
 import { useAuth } from '../../context/AuthContext';
 import {
+  formatAdminGender,
   getGenderCategory,
   getGenderTextColorClass,
   isCoordinatorEmail,
@@ -929,7 +930,7 @@ export const CoordinatorHub: React.FC<CoordinatorHubProps> = ({
       `"${String(getRegPaxDisplay(r)).replace(/"/g, '""')}"`,
       r.paid_amount || 0,
       r.due_amount || 0,
-      `"${r.gender || '—'}"`,
+      `"${formatAdminGender(r.gender, '—')}"`,
       `"${r.age_group || '—'}"`,
       `"${(r.suggestions || '').replace(/"/g, '""')}"`,
       `"${(r.admin_notes || '').replace(/"/g, '""')}"`,
@@ -999,7 +1000,7 @@ export const CoordinatorHub: React.FC<CoordinatorHubProps> = ({
       const phone = (r.phone || r.whatsapp || (r as any).whatsapp_number || '').trim();
       const email = (r.email || (r as any).email_address || '').trim();
       const ageGroup = (r.age_group || '').trim();
-      const gender = (r.gender || '').trim();
+      const gender = formatAdminGender(r.gender, '');
       const rowHikeNum = hikeNumberCol || getHikeNumberFromAny(r) || '';
 
       return [
@@ -1322,7 +1323,7 @@ export const CoordinatorHub: React.FC<CoordinatorHubProps> = ({
             : '-';
           const dueVal = r.due_amount > 0 ? `Rs ${r.due_amount}` : '—';
           const ageVal = r.age_group || '—';
-          const genderVal = r.gender || '—';
+          const genderVal = formatAdminGender(r.gender, '—');
           const suggVal = r.suggestions || '—';
           const updVal = getUpdatesDisplay(r) || '—';
           const hasMed =
@@ -1842,7 +1843,7 @@ export const CoordinatorHub: React.FC<CoordinatorHubProps> = ({
           gCat === 'female' ? '#7E22CE' : gCat === 'male' ? '#1D4ED8' : '#4B5563';
         ctx.font = '700 12px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(fitText(r.gender || '—', 84), colGenderX, midY);
+        ctx.fillText(fitText(formatAdminGender(r.gender, '—'), 84), colGenderX, midY);
         ctx.textAlign = 'left';
 
         // PICKUP POINT
@@ -2503,7 +2504,7 @@ export const CoordinatorHub: React.FC<CoordinatorHubProps> = ({
 
                       {/* GENDER */}
                       <td className={`py-2 px-2.5 font-semibold text-xs ${getGenderTextColorClass(r.gender)}`}>
-                        {r.gender || '—'}
+                        {formatAdminGender(r.gender, '—')}
                       </td>
 
                       {/* SUGGESTIONS */}
