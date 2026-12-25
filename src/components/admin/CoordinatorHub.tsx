@@ -708,56 +708,7 @@ export const CoordinatorHub: React.FC<CoordinatorHubProps> = ({
     resolveHikerTotalHikesCount(phone, name, leaderboardPhoneMap, leaderboardHikers, hikerPastHikesMap);
 
   const getUpdatesDisplay = (r: CoordinatorRow): string => {
-    const adminNote = (r.admin_notes || '').trim();
-    if (adminNote) return adminNote;
-
-    const raw = (r.person_remarks || '').trim();
-    if (!raw) return '';
-
-    const listName = String((r as any).list_name || '').trim().toLowerCase();
-    const candidateNames = [r.trek_name, currentTrek?.name]
-      .map((s) => String(s || '').trim().toLowerCase())
-      .filter(Boolean);
-    const candidateDates = [r.trek_date, currentTrek?.date]
-      .map((s) => String(s || '').trim().toLowerCase())
-      .filter(Boolean);
-
-    const isHikeAndDatePrefix = (prefix: string): boolean => {
-      const p = prefix.trim().toLowerCase();
-      if (!p) return false;
-      if (listName && p === listName) return true;
-      if (candidateNames.some((n) => p === n || p.startsWith(`${n} (`) || p.startsWith(`${n}(`))) {
-        return true;
-      }
-      if (candidateDates.some((d) => p.includes(`(${d})`) || p.endsWith(d))) {
-        return true;
-      }
-      if (/\([^)]*\b(?:20\d{2}|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|mon|tue|wed|thu|fri|sat|sun|flexible|custom|tbd)\b[^)]*\)\s*$/i.test(prefix)) {
-        return true;
-      }
-      if (/^#\d+\b/.test(p) || /^hike\s*#?\d+\b/i.test(p)) {
-        return true;
-      }
-      return false;
-    };
-
-    const bulletIdx = raw.indexOf('•');
-    if (bulletIdx !== -1) {
-      const head = raw.slice(0, bulletIdx).trim();
-      const tail = raw.slice(bulletIdx + 1).trim();
-      if (
-        isHikeAndDatePrefix(head) ||
-        /^(?:solo registration|solo participant|primary contact with\b|companion of\b|admin manual entry:)/i.test(tail)
-      ) {
-        return tail.replace(/^solo\s+registration$/i, 'Solo');
-      }
-    }
-
-    if (isHikeAndDatePrefix(raw)) {
-      return '';
-    }
-
-    return raw.replace(/^solo\s+registration$/i, 'Solo');
+    return (r.admin_notes || '').trim();
   };
 
   // Metrics Calculations (Confirmed individual hikers from roster + assigned guides)
